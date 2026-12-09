@@ -623,11 +623,30 @@ PASS: chapter 5 is green (lock-free counters, SPSC audit pipeline, diagnostics)<
         </ol>
 
         <div class="code-wrap">
-          <pre class="code"><code class="language-bash">git log --oneline --graph -20        # вся часть I как читаемая история
+          <pre class="code"><code class="language-bash">
+# git log --oneline --graph -20 — история последних 20 коммитов с графом
+#   --oneline — компактный формат
+#   --graph — ASCII-граф веток и слияний
+#   -20 — ограничить двадцатью коммитами
+git log --oneline --graph -20
+
+# git tag -a — создать аннотированный тег (объект с автором, датой и сообщением)
+#   -a (--annotate) — аннотированный тег; лёгкий создаётся без -a и без -m
+#   v0.1-part1 — имя тега
+#   -m — сообщение тега (для аннотированного обязательно)
 git tag -a v0.1-part1 -m "Part I complete: platform core"
+
+# git push origin v0.1-part1 — отправить тег на сервер
+#   origin — имя удалённого репозитория
+#   v0.1-part1 — имя тега; теги не уходят обычным git push, их пушат явно
 git push origin v0.1-part1
 
-git diff --stat solution -- src      # что осталось отличным от эталона</code></pre>
+# git diff --stat solution -- src — сводка отличий вашего кода от эталона
+#   --stat — только файлы и объём изменений
+#   solution — ветка-эталон
+#   -- src — ограничить сравнение каталогом src
+git diff --stat solution -- src
+</code></pre>
         </div>
 
         <div class="callout callout-tip">

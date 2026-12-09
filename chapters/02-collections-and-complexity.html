@@ -707,11 +707,27 @@ PASS: chapter 2 is green (index, read model, list endpoints)</code></pre>
         </p>
 
         <div class="code-wrap">
-          <pre class="code"><code class="language-bash">git add src/Zono.Core/Indexing/OrderIndex.cs
+          <pre class="code"><code class="language-bash">
+# git add — подготовить конкретный файл к коммиту
+#   src/Zono.Core/Indexing/OrderIndex.cs — путь к файлу
+git add src/Zono.Core/Indexing/OrderIndex.cs
+
+# git commit -m — создать коммит из того, что уже в индексе
+#   -m — сообщение коммита строкой
 git commit -m "feat(ch02): add order index with status buckets and top-n"
 
-git diff solution -- src/Zono.Core/Indexing/OrderIndex.cs   # ваша реализация vs эталон
-git log --oneline --graph -10</code></pre>
+# git diff — сравнить свою реализацию с эталоном
+#   solution — ветка-эталон
+#   -- — разделитель, дальше путь
+#   src/Zono.Core/Indexing/OrderIndex.cs — конкретный файл
+git diff solution -- src/Zono.Core/Indexing/OrderIndex.cs
+
+# git log --oneline --graph -10 — последние 10 коммитов с графом ветвления
+#   --oneline — компактный формат (sha + заголовок)
+#   --graph — рисовать ASCII-граф веток и слияний
+#   -10 — ограничить вывод десятью коммитами
+git log --oneline --graph -10
+</code></pre>
         </div>
 
         <h2 id="s2-8">2.8 Вопросы для самопроверки</h2>

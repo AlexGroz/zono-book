@@ -754,10 +754,20 @@ PASS: chapter 3 is green (value types, Span formatting, CSV export)</code></pre>
         </ol>
 
         <div class="code-wrap">
-          <pre class="code"><code class="language-bash">git diff --stat                       # сколько файлов задел рефакторинг типов
+          <pre class="code"><code class="language-bash">
+# git diff --stat — сводка изменений: какие файлы затронуты и насколько
+#   --stat — «файл | число изменённых строк» вместо построчного diff
+#   (без аргументов — рабочее дерево против индекса)
+git diff --stat
+
+# git commit -m — зафиксировать подготовленные изменения
+#   -m — сообщение; тип refactor, потому что поведение не меняется
 git commit -m "refactor(ch03): make money and order line readonly structs"
 
-git diff solution -- src/Zono.Application/Orders/Formatting/OrderSummaryFormatter.cs</code></pre>
+# git diff — сравнить свой файл с эталоном
+#   solution — ветка-эталон; -- — разделитель; далее путь к файлу
+git diff solution -- src/Zono.Application/Orders/Formatting/OrderSummaryFormatter.cs
+</code></pre>
         </div>
 
         <div class="callout callout-tip">

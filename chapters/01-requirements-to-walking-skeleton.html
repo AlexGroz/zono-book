@@ -307,7 +307,11 @@
 
         <h3>Создание решения</h3>
         <div class="code-wrap">
-          <pre class="code"><code class="language-bash">mkdir zono &amp;&amp; cd zono
+          <pre class="code"><code class="language-bash">
+mkdir zono &amp;&amp; cd zono
+
+# git init — создать новый локальный репозиторий в текущем каталоге
+#   (без аргументов; появится скрытый каталог .git с историей)
 git init
 
 dotnet new sln -n Zono
@@ -326,7 +330,8 @@ dotnet new xunit -o tests/Zono.Application.Tests
 dotnet new xunit -o tests/Zono.Infrastructure.Tests
 
 dotnet sln add src/**/*.csproj tests/**/*.csproj
-dotnet build -warnaserror</code></pre>
+dotnet build -warnaserror
+</code></pre>
         </div>
 
         <div class="callout callout-tip">
@@ -1611,14 +1616,40 @@ PASS: chapter 1 is green (build, tests, HTTP contract)</code></pre>
         </ol>
 
         <div class="code-wrap">
-          <pre class="code"><code class="language-bash">git status                     # только ваши файлы, без bin/obj
-git diff                       # что именно поменяли
-git add -A &amp;&amp; git diff --staged # что уйдёт в коммит
-git commit -m "feat(ch01): add order aggregate with invariants"
-git log --oneline -5           # история читается?
+          <pre class="code"><code class="language-bash">
+# git status — состояние рабочего дерева и индекса
+#   (без флагов; bin/ и obj/ в выводе не появляются — их отсекает .gitignore)
+git status
 
-git diff solution -- src/Zono.Domain/Ordering/Order.cs   # сверка с эталоном
-git show --stat HEAD                                     # состав коммита</code></pre>
+# git diff — построчная разница рабочего дерева с индексом
+git diff
+
+# git add -A — добавить в индекс все изменения: новые, изменённые и удалённые файлы
+#   -A (--all) — «всё»; путь не указан, значит действие на весь репозиторий
+# git diff --staged — проверить, что именно подготовлено к коммиту
+#   --staged — сравнивать индекс с последним коммитом (HEAD)
+git add -A &amp;&amp; git diff --staged
+
+# git commit -m — зафиксировать содержимое индекса в новый коммит
+#   -m (--message) — сообщение коммита строкой
+git commit -m "feat(ch01): add order aggregate with invariants"
+
+# git log --oneline -5 — последние пять коммитов в компактном виде
+#   --oneline — короткий sha + первая строка сообщения
+#   -5 — ограничить вывод пятью коммитами (равносильно -n 5)
+git log --oneline -5
+
+# git diff — сравнить рабочее дерево с веткой-эталоном
+#   solution — ветка-эталон, с которой сравниваем
+#   -- — разделитель: дальше путь, а не имя ветки/опция
+#   src/Zono.Domain/Ordering/Order.cs — конкретный файл
+git diff solution -- src/Zono.Domain/Ordering/Order.cs
+
+# git show — показать объект (по умолчанию коммит)
+#   --stat — список файлов и объём изменений вместо полного diff
+#   HEAD — ссылка на последний коммит текущей ветки
+git show --stat HEAD
+</code></pre>
         </div>
 
         <div class="callout callout-tip">
