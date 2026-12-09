@@ -52,7 +52,13 @@ scripts/               — проверки глав, HTML и ссылок
 
 ## Быстрый старт
 
+Все команды выполняются **из корня репозитория** — там, где лежит `Zono.sln`
+(иначе MSBuild скажет `MSB1003: Specify a project or solution file`).
+
 ```bash
+cd ~/Projects/zono          # ваш путь к репозиторию
+
+dotnet --version            # ожидается 8.0.x
 dotnet build -warnaserror
 dotnet test
 
@@ -65,6 +71,10 @@ dotnet test
 python3 scripts/check-html.py    # структура HTML книги
 python3 scripts/check-links.py   # локальные ссылки и оглавление
 ```
+
+Скрипты `check-chapter-NN.sh` сами вычисляют корень репозитория, поэтому их можно
+запускать из любого каталога (например, `~/Projects/zono/scripts/check-chapter-01.sh`).
+Это не относится к `dotnet build`/`dotnet test` — они ищут решение в текущем каталоге.
 
 Каждый скрипт `check-chapter-NN.sh` делает одно и то же: сборка без предупреждений,
 все тесты и живой HTTP-сценарий через `curl` на свободном порту.
