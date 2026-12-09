@@ -537,9 +537,20 @@ PASS: chapter 4 is green (lock-free reads, bounded queue, async projection)</cod
         </ol>
 
         <div class="code-wrap">
-          <pre class="code"><code class="language-bash">git show --stat HEAD        # в коммите именно то, что ожидали?
+          <pre class="code"><code class="language-bash">
+# git show — показать объект (по умолчанию — коммит)
+#   --stat — только список файлов и объём изменений
+#   HEAD — последний коммит текущей ветки
+git show --stat HEAD
+
+# git diff — сравнить свой файл с эталоном
+#   solution — ветка-эталон; -- — разделитель; далее путь к файлу
 git diff solution -- src/Zono.Infrastructure/Queues/InMemoryOrderProjectionQueue.cs
-git log --oneline -5</code></pre>
+
+# git log --oneline -5 — пять последних коммитов в компактном виде
+#   --oneline — короткий sha + заголовок; -5 — ограничение количества
+git log --oneline -5
+</code></pre>
         </div>
 
         <div class="callout callout-warn">

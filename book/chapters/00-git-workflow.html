@@ -94,14 +94,34 @@
         </div>
 
         <div class="code-wrap">
-          <pre class="code"><code class="language-bash">git switch main
+          <pre class="code"><code class="language-bash">
+# git switch — переключение на другую ветку (современная замена git checkout)
+#   main — имя существующей ветки, на которую переключаемся
+git switch main
+
+# git pull — забрать изменения из удалённого репозитория и слить их в текущую ветку
+#   (без аргументов — из upstream-ветки, которая настроена при клонировании)
 git pull
 
-git switch -c my-work          # один раз, в начале
-git push -u origin my-work     # чтобы ветка появилась на сервере
+# git switch -c — создать новую ветку и сразу переключиться на неё
+#   -c (create) — создать ветку; без этого флага команда только переключит на существующую
+#   my-work — имя новой ветки (придумываем сами)
+git switch -c my-work
 
-git branch -vv                 # где я и что отслеживается
-git switch -c ch05-lock-free   # (по желанию) отдельная ветка под главу</code></pre>
+# git push — отправить локальные коммиты в удалённый репозиторий
+#   -u (--set-upstream) — связать локальную ветку с удалённой, чтобы дальше хватало git push
+#   origin — имя удалённого репозитория (по умолчанию при клонировании)
+#   my-work — ветка: локальная my-work уходит в origin/my-work
+git push -u origin my-work
+
+# git branch — работа со списком веток
+#   -vv (verbose дважды) — для каждой ветки показать последний коммит и upstream
+git branch -vv
+
+# git switch -c — снова создать ветку (здесь — отдельная ветка под главу 5)
+#   -c — создать; ch05-lock-free — имя новой ветки
+git switch -c ch05-lock-free
+</code></pre>
         </div>
 
         <div class="callout callout-warn">
@@ -125,13 +145,33 @@ git switch -c ch05-lock-free   # (по желанию) отдельная вет
         </ol>
 
         <div class="code-wrap">
-          <pre class="code"><code class="language-bash"># перед каждым коммитом — 10 секунд внимания
-git status                 # что вообще изменилось (и не попало ли лишнее)
-git diff                   # что именно изменилось в коде
-git add -p src/Zono.Domain # выбираем куски осознанно (p = по частям)
-git diff --staged          # то, что уйдёт в коммит
+          <pre class="code"><code class="language-bash">
+# git status — состояние рабочего дерева: изменённые и новые файлы, что уже в индексе
+#   (без флагов; -s дал бы короткий формат)
+git status
+
+# git diff — построчная разница между рабочим деревом и индексом
+#   (без аргументов — по всем файлам; можно ограничить путём: git diff src/...)
+git diff
+
+# git add — добавить изменения в индекс, то есть подготовить их к коммиту
+#   -p (--patch) — интерактивно, по кускам: выбираем, что попадёт в коммит
+#   src/Zono.Domain — путь: ограничить выборку этим каталогом
+git add -p src/Zono.Domain
+
+# git diff --staged — разница между индексом и последним коммитом
+#   --staged (--cached) — смотреть именно подготовленное к коммиту
+git diff --staged
+
+# git commit — создать коммит из содержимого индекса
+#   -m (--message) — передать сообщение строкой, не открывая редактор
+#   "feat(ch01): ..." — само сообщение в формате Conventional Commits
 git commit -m "feat(ch01): add money value object with currency validation"
-git push                   # после зелёной проверки, не после каждой строки</code></pre>
+
+# git push — отправить коммиты в удалённую ветку
+#   (без аргументов — в upstream, который задан через -u)
+git push
+</code></pre>
         </div>
 
         <div class="callout callout-tip">
@@ -205,21 +245,38 @@ Refs: chapter 2, section 2.5</code></pre>
         </p>
 
         <div class="code-wrap">
-          <pre class="code"><code class="language-bash"># что отличается в моём файле от эталона
+          <pre class="code"><code class="language-bash">
+# git diff — сравнить две версии; здесь: рабочее дерево с веткой solution
+#   solution — имя ветки-эталона, с которой сравниваем (может быть любой ref)
+#   -- — разделитель: дальше идут пути, а не опции (иначе git примет имя за флаг)
+#   src/Zono.Domain/Ordering/Order.cs — конкретный файл для сравнения
 git diff solution -- src/Zono.Domain/Ordering/Order.cs
 
-# только список файлов, где есть отличия от эталона
+# git diff --name-status — показать не текст разницы, а список файлов со статусом
+#   --name-status — только имена и тип изменения: A — добавлен, M — изменён, D — удалён
+#   solution — ветка для сравнения
+#   -- src — ограничить сравнение каталогом src
 git diff --name-status solution -- src
 
-# взять один файл из эталона (осознанно, не «всё сразу»)
+# git checkout — переключение веток и восстановление файлов; здесь — взять файл из ветки
+#   solution — откуда берём версию файла
+#   -- — разделитель: дальше путь, а не имя ветки или опция
+#   src/Zono.Core/Indexing/OrderIndex.cs — какой файл заменить
 git checkout solution -- src/Zono.Core/Indexing/OrderIndex.cs
-git diff --staged          # посмотреть, что взяли
 
-# вернуть файл к состоянию последнего коммита (до коммита)
+# git diff --staged — проверить, что именно попало в индекс после checkout
+#   --staged — сравнивать индекс с HEAD
+git diff --staged
+
+# git restore — вернуть файл к версии из последнего коммита (локальные правки пропадут)
+#   src/Zono.Domain/Ordering/Order.cs — файл, который восстанавливаем
 git restore src/Zono.Domain/Ordering/Order.cs
 
-# убрать файл из индекса, оставив изменения
-git restore --staged src/Zono.Domain/Ordering/Order.cs</code></pre>
+# git restore --staged — убрать файл из индекса, оставив изменения в рабочем дереве
+#   --staged — работать с индексом (сбросить его к HEAD), а не с файлами на диске
+#   src/Zono.Domain/Ordering/Order.cs — какой файл убрать из индекса
+git restore --staged src/Zono.Domain/Ordering/Order.cs
+</code></pre>
         </div>
 
         <div class="callout callout-tip">
@@ -237,12 +294,28 @@ git restore --staged src/Zono.Domain/Ordering/Order.cs</code></pre>
         </p>
 
         <div class="code-wrap">
-          <pre class="code"><code class="language-bash">git push                      # в свою ветку (upstream уже настроен)
-git push -u origin my-work    # первый раз
+          <pre class="code"><code class="language-bash">
+# git push — отправить текущую ветку в её upstream
+#   (без аргументов; upstream настроен ранее через git push -u)
+git push
 
-# посмотреть, что уйдёт на сервер, до push
+# git push -u — первый push новой ветки с привязкой к удалённой
+#   -u (--set-upstream) — запомнить связь локальной и удалённой ветки
+#   origin — имя удалённого репозитория
+#   my-work — ветка, которую отправляем (на сервере создаётся origin/my-work)
+git push -u origin my-work
+
+# git log — история коммитов
+#   origin/my-work..HEAD — диапазон: коммиты, которые есть в HEAD, но нет в origin/my-work
+#     (две точки .. — «от … до …», левая граница не включается)
+#   --oneline — компактный формат: короткий sha + первая строка сообщения
 git log origin/my-work..HEAD --oneline
-git diff origin/my-work..HEAD --stat</code></pre>
+
+# git diff --stat — сравнить две точки истории и показать сводку по файлам
+#   origin/my-work..HEAD — тот же диапазон, что и выше
+#   --stat — вместо построчной разницы вывести «файл | сколько строк изменено»
+git diff origin/my-work..HEAD --stat
+</code></pre>
         </div>
 
         <p>Если работаете через Pull Request (даже сами с собой — это тренировка ревью):</p>
