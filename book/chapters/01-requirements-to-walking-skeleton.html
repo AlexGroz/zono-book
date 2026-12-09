@@ -75,6 +75,29 @@
         </div>
       </div>
 
+      <div class="callout callout-tip">
+        <span class="callout-title">Как работать с главой</span>
+        Сначала пишете код сами по описанию разделов и запускаете проверки.
+        Готовые листинги спрятаны под спойлер «Решение · файл» — открывайте их после своей
+        попытки, чтобы сверить подход, а не копировать. Прогресс отмечается кнопкой в меню.
+      </div>
+
+      <div class="callout callout-goal">
+        <span class="callout-title">Задание главы (пишете сами)</span>
+        <ul class="mb-2">
+          <li><strong>Domain:</strong> <code>DomainException</code>, <code>OrderId</code>, <code>Money</code>,
+            <code>OrderStatus</code>, <code>OrderLine</code>, агрегат <code>Order</code> с инвариантами и переходами.</li>
+          <li><strong>Application:</strong> порты <code>IClock</code>, <code>IOrderRepository</code>,
+            контракты (<code>CreateOrderCommand</code>, DTO), маппер, <code>OrderService</code>, DI.</li>
+          <li><strong>Infrastructure:</strong> <code>SystemClock</code>, <code>InMemoryOrderRepository</code>, DI.</li>
+          <li><strong>Api:</strong> HTTP-контракты, ProblemDetails-обработчики, JSON-конвертер <code>OrderId</code>,
+            эндпоинты заказов, <code>Program.cs</code> с Serilog.</li>
+          <li><strong>Tests:</strong> инварианты и переходы, сценарии сервиса, отмена по токену.</li>
+        </ul>
+        <p class="mb-0"><strong>Готово, если:</strong> <code>dotnet build -warnaserror</code> без предупреждений,
+          <code>dotnet test</code> зелёный и <code>./scripts/check-chapter-01.sh</code> выдаёт PASS.</p>
+      </div>
+
       <div class="chapter-inline-toc callout callout-tip">
         <span class="callout-title">Содержание главы</span>
         <div id="chapter-toc"></div>
@@ -318,8 +341,11 @@ dotnet build -warnaserror</code></pre>
           вызвав публичный метод из слоя выше, — это баг модели, а не «ответственность сервиса».
         </p>
 
-        <div class="file-path">src/Zono.Domain/Common/DomainException.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Domain/Common/DomainException.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Domain/Common/DomainException.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">namespace Zono.Domain.Common;
 
 /// &lt;summary&gt;
@@ -334,9 +360,14 @@ public sealed class DomainException : Exception
         : base(message, innerException) { }
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Domain/Ordering/OrderId.cs</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Domain/Ordering/OrderId.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Domain/Ordering/OrderId.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Zono.Domain.Common;
 
 namespace Zono.Domain.Ordering;
@@ -358,6 +389,8 @@ public readonly record struct OrderId(Guid Value)
     public override string ToString() =&gt; Value.ToString("N");
 }</code></pre>
         </div>
+        </details>
+
 
         <p>
           Заметьте: <code>readonly record struct</code> даёт сравнение по значению, бесплатный
@@ -365,8 +398,11 @@ public readonly record struct OrderId(Guid Value)
           а глава 2 — как на этом строится хеш-таблица.
         </p>
 
-        <div class="file-path">src/Zono.Domain/Ordering/Money.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Domain/Ordering/Money.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Domain/Ordering/Money.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Zono.Domain.Common;
 
 namespace Zono.Domain.Ordering;
@@ -427,6 +463,8 @@ public sealed record Money
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <div class="callout callout-warn">
           <span class="callout-title">Ловушка, которую видно только в тестах</span>
@@ -435,8 +473,11 @@ public sealed record Money
           были бы «разными деньгами». Тест на это есть в разделе 1.10.
         </div>
 
-        <div class="file-path">src/Zono.Domain/Ordering/OrderStatus.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Domain/Ordering/OrderStatus.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Domain/Ordering/OrderStatus.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">namespace Zono.Domain.Ordering;
 
 /// &lt;summary&gt;
@@ -452,9 +493,14 @@ public enum OrderStatus
     Cancelled = 5,
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Domain/Ordering/OrderLine.cs</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Domain/Ordering/OrderLine.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Domain/Ordering/OrderLine.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Zono.Domain.Common;
 
 namespace Zono.Domain.Ordering;
@@ -490,9 +536,14 @@ public sealed record OrderLine
     public Money Total =&gt; UnitPrice.Multiply(Quantity);
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Domain/Ordering/Order.cs (начало файла)</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Domain/Ordering/Order.cs (начало файла)</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Domain/Ordering/Order.cs (начало файла)</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Zono.Domain.Common;
 
 namespace Zono.Domain.Ordering;
@@ -553,9 +604,14 @@ public sealed class Order
         }
     }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Domain/Ordering/Order.cs (продолжение)</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Domain/Ordering/Order.cs (продолжение)</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Domain/Ordering/Order.cs (продолжение)</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">    public static Order Create(string customerId, string currency, IEnumerable&lt;OrderLine&gt; lines, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(customerId))
@@ -646,6 +702,8 @@ public sealed class Order
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <div class="callout callout-interview">
           <span class="callout-title">Вопрос, который любят задавать</span>
@@ -662,8 +720,11 @@ public sealed class Order
           и по какому протоколу пришло. Отсюда два порта и один сервис.
         </p>
 
-        <div class="file-path">src/Zono.Application/Abstractions/IClock.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Application/Abstractions/IClock.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Application/Abstractions/IClock.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">namespace Zono.Application.Abstractions;
 
 /// &lt;summary&gt;
@@ -675,9 +736,14 @@ public interface IClock
     DateTimeOffset UtcNow { get; }
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Application/Abstractions/IOrderRepository.cs</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Application/Abstractions/IOrderRepository.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Application/Abstractions/IOrderRepository.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Zono.Domain.Ordering;
 
 namespace Zono.Application.Abstractions;
@@ -697,9 +763,14 @@ public interface IOrderRepository
     Task SaveAsync(Order order, CancellationToken cancellationToken);
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Application/Orders/OrderContracts.cs</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Application/Orders/OrderContracts.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Application/Orders/OrderContracts.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Zono.Domain.Ordering;
 
 namespace Zono.Application.Orders;
@@ -732,6 +803,8 @@ public sealed record OrderDto(
     int Version,
     IReadOnlyList&lt;OrderLineDto&gt; Lines);</code></pre>
         </div>
+        </details>
+
 
         <div class="callout callout-why">
           <span class="callout-title">Зачем DTO, если есть агрегат</span>
@@ -741,8 +814,11 @@ public sealed record OrderDto(
           не дрогнет.
         </div>
 
-        <div class="file-path">src/Zono.Application/Orders/OrderService.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Application/Orders/OrderService.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Application/Orders/OrderService.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Zono.Application.Abstractions;
 using Zono.Application.Common;
 using Zono.Domain.Ordering;
@@ -818,14 +894,19 @@ public sealed class OrderService
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <p>
           Маппер <code>OrderMapper</code> — статический класс с циклом вместо LINQ: в главе 3
           мы посчитаем, во что обходится «красивый» <code>Select</code> на горячем пути.
         </p>
 
-        <div class="file-path">src/Zono.Application/DependencyInjection.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Application/DependencyInjection.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Application/DependencyInjection.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Microsoft.Extensions.DependencyInjection;
 using Zono.Application.Orders;
 
@@ -840,6 +921,8 @@ public static class DependencyInjection
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <h2 id="s1-8">1.8 Адаптер: репозиторий в памяти</h2>
 
@@ -848,8 +931,11 @@ public static class DependencyInjection
           явный <code>Save</code>), но не требует инфраструктуры.
         </p>
 
-        <div class="file-path">src/Zono.Infrastructure/Persistence/InMemory/InMemoryOrderRepository.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Infrastructure/Persistence/InMemory/InMemoryOrderRepository.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Infrastructure/Persistence/InMemory/InMemoryOrderRepository.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using System.Collections.Concurrent;
 using Zono.Application.Abstractions;
 using Zono.Domain.Ordering;
@@ -903,6 +989,8 @@ public sealed class InMemoryOrderRepository : IOrderRepository
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <div class="callout callout-warn">
           <span class="callout-title">Честно об упрощении</span>
@@ -912,8 +1000,11 @@ public sealed class InMemoryOrderRepository : IOrderRepository
           <code>UPDATE</code> с проверкой версии.
         </div>
 
-        <div class="file-path">src/Zono.Infrastructure/DependencyInjection.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Infrastructure/DependencyInjection.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Infrastructure/DependencyInjection.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Zono.Application.Abstractions;
@@ -932,6 +1023,8 @@ public static class DependencyInjection
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <h2 id="s1-9">1.9 HTTP-граница: контракты, ошибки, эндпоинты</h2>
 
@@ -939,8 +1032,11 @@ public static class DependencyInjection
           Слой API тонкий: десериализовать, вызвать сценарий, вернуть ответ. Вся «умность» — ниже.
         </p>
 
-        <div class="file-path">src/Zono.Api/Contracts/OrderRequests.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Api/Contracts/OrderRequests.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Api/Contracts/OrderRequests.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Zono.Application.Orders;
 
 namespace Zono.Api.Contracts;
@@ -971,14 +1067,19 @@ public sealed record CreateOrderLineRequest(string Sku, int Quantity, decimal Un
 
 public sealed record CancelOrderRequest(string Reason);</code></pre>
         </div>
+        </details>
+
 
         <p>
           Исключения превращаются в RFC 9457 ProblemDetails через <code>IExceptionHandler</code> —
           это стандартный механизм .NET 8, без самописного middleware.
         </p>
 
-        <div class="file-path">src/Zono.Api/Errors/DomainExceptionHandler.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Api/Errors/DomainExceptionHandler.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Api/Errors/DomainExceptionHandler.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Zono.Domain.Common;
@@ -1025,6 +1126,8 @@ public sealed class DomainExceptionHandler : IExceptionHandler
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <p>
           Аналогичный <code>OrderNotFoundExceptionHandler</code> отдаёт 404. Ключевая идея:
@@ -1039,8 +1142,11 @@ public sealed class DomainExceptionHandler : IExceptionHandler
           строгим внутри, а на проводе это плоская строка из 32 hex-символов.
         </div>
 
-        <div class="file-path">src/Zono.Api/Serialization/OrderIdJsonConverter.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Api/Serialization/OrderIdJsonConverter.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Api/Serialization/OrderIdJsonConverter.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using System.Text.Json;
 using System.Text.Json.Serialization;
 using Zono.Domain.Ordering;
@@ -1070,9 +1176,14 @@ public sealed class OrderIdJsonConverter : JsonConverter&lt;OrderId&gt;
     }
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Api/Endpoints/OrderEndpoints.cs</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Api/Endpoints/OrderEndpoints.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Api/Endpoints/OrderEndpoints.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Zono.Api.Contracts;
 using Zono.Application.Orders;
 using Zono.Domain.Ordering;
@@ -1130,6 +1241,8 @@ public static class OrderEndpoints
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <p>
           Обратите внимание на <code>CancellationToken</code> в каждом обработчике. Minimal API
@@ -1137,8 +1250,11 @@ public static class OrderEndpoints
           отмена дойдёт до репозитория и до БД (глава 11 разберёт это до конца).
         </p>
 
-        <div class="file-path">src/Zono.Api/Program.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Api/Program.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Api/Program.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using System.Text.Json.Serialization;
 using Serilog;
 using Zono.Api.Endpoints;
@@ -1186,6 +1302,8 @@ app.Run();
 /// &lt;summary&gt;Маркер для WebApplicationFactory в интеграционных тестах.&lt;/summary&gt;
 public partial class Program;</code></pre>
         </div>
+        </details>
+
 
         <h3>Логирование: Serilog</h3>
 
@@ -1255,8 +1373,11 @@ public partial class Program;</code></pre>
           Домен тестируется напрямую, без моков и инфраструктуры — поэтому быстро.
         </p>
 
-        <div class="file-path">tests/Zono.Domain.Tests/Ordering/OrderTests.cs (фрагмент)</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · tests/Zono.Domain.Tests/Ordering/OrderTests.cs (фрагмент)</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">tests/Zono.Domain.Tests/Ordering/OrderTests.cs (фрагмент)</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">[Fact]
 public void Create_calculates_total_and_starts_in_pending()
 {
@@ -1283,9 +1404,14 @@ public void Cancel_is_forbidden_after_shipping()
     Assert.Equal(OrderStatus.Shipped, order.Status);
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">tests/Zono.Application.Tests/Orders/OrderServiceTests.cs (фрагмент)</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · tests/Zono.Application.Tests/Orders/OrderServiceTests.cs (фрагмент)</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">tests/Zono.Application.Tests/Orders/OrderServiceTests.cs (фрагмент)</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">private sealed class FixedClock(DateTimeOffset now) : IClock
 {
     public DateTimeOffset UtcNow { get; } = now;
@@ -1315,6 +1441,8 @@ public async Task Cancellation_token_is_honored_even_by_in_memory_adapter()
         () =&gt; service.CreateAsync(OneLineCommand(), cts.Token));
 }</code></pre>
         </div>
+        </details>
+
 
         <div class="table-responsive">
           <table class="table table-sm table-bordered book-table">
@@ -1388,6 +1516,14 @@ dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080</code></pre>
           папку «Глава 1. Домен и API» (Run). Либо откройте <code>http/zono.http</code> в VS Code
           (REST Client), Rider или Visual Studio и отправляйте запросы по одному.
         </p>
+        <div class="callout callout-warn">
+          <span class="callout-title">Если Postman пишет «incorrect format»</span>
+          Почти всегда это не коллекция, а способ её получить: со страницы GitHub сохранилась
+          HTML-страница вместо JSON. Скачайте файл через кнопку <em>Raw</em> (или
+          <code>curl -O https://raw.githubusercontent.com/AlexGroz/zono-book/main/http/zono.postman_collection.json</code>)
+          и импортируйте именно <code>.json</code>. Проверить файл локально можно командой
+          <code>python3 scripts/check-postman.py http/zono.postman_collection.json</code>.
+        </div>
         <div class="table-responsive">
           <table class="table table-sm table-bordered book-table">
             <thead><tr><th>Запрос</th><th>Ожидание</th></tr></thead>

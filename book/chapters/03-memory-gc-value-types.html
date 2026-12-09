@@ -73,6 +73,28 @@
         </div>
       </div>
 
+      <div class="callout callout-tip">
+        <span class="callout-title">Как работать с главой</span>
+        Сначала пишете код сами по описанию разделов и запускаете проверки.
+        Готовые листинги спрятаны под спойлер «Решение · файл» — открывайте их после своей
+        попытки, чтобы сверить подход, а не копировать. Прогресс отмечается кнопкой в меню.
+      </div>
+
+      <div class="callout callout-goal">
+        <span class="callout-title">Задание главы (пишете сами)</span>
+        <ul class="mb-2">
+          <li><strong>Domain:</strong> <code>Money</code> и <code>OrderLine</code> → <code>readonly record struct</code>,
+            кэш <code>Total</code> в <code>Order</code>, <code>OrderId.TryParse/TryFormat</code>.</li>
+          <li><strong>Core:</strong> <code>SpanWriter</code> — писатель в <code>Span&lt;char&gt;</code> без аллокаций.</li>
+          <li><strong>Application:</strong> <code>OrderSummaryFormatter.TryFormat</code> и
+            <code>OrderSummaryCsvBuilder</code> на <code>ArrayPool</code>.</li>
+          <li><strong>Api:</strong> <code>GET /api/orders/export</code> с <code>text/csv</code>.</li>
+          <li><strong>Tests:</strong> «0 байт» для денег/id/CSV, LOH-тест, бокеинг, value-type проверки.</li>
+        </ul>
+        <p class="mb-0"><strong>Готово, если:</strong> <code>./scripts/check-chapter-03.sh</code> выдаёт PASS,
+          а тесты аллокаций показывают ровно 0 байт.</p>
+      </div>
+
       <div class="chapter-inline-toc callout callout-tip">
         <span class="callout-title">Содержание главы</span>
         <div id="chapter-toc"></div>
@@ -216,8 +238,11 @@ Assert.Equal(0, allocated); // ожидание: операция не алло�
 
         <h2 id="s3-5">3.5 Рефакторинг: деньги и позиции становятся значениями</h2>
 
-        <div class="file-path">src/Zono.Domain/Ordering/Money.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Domain/Ordering/Money.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Domain/Ordering/Money.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public readonly record struct Money
 {
     private const string Rub = "RUB";
@@ -278,6 +303,8 @@ Assert.Equal(0, allocated); // ожидание: операция не алло�
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <p>
           Два изменения дают ноль аллокаций на арифметику: тип стал struct, а нормализация валюты
@@ -333,8 +360,11 @@ Assert.Equal(0, allocated); // ожидание: операция не алло�
 
         <h3>Идентификатор без строк и исключений</h3>
 
-        <div class="file-path">src/Zono.Domain/Ordering/OrderId.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Domain/Ordering/OrderId.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Domain/Ordering/OrderId.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public readonly record struct OrderId(Guid Value)
 {
     public static OrderId New() =&gt; new(Guid.NewGuid());
@@ -364,6 +394,8 @@ Assert.Equal(0, allocated); // ожидание: операция не алло�
     public override string ToString() =&gt; Value.ToString("N");
 }</code></pre>
         </div>
+        </details>
+
 
         <h3>Форматирование CSV без единой аллокации</h3>
 
@@ -372,8 +404,11 @@ Assert.Equal(0, allocated); // ожидание: операция не алло�
           Пишем собственный <code>ref struct</code>-писатель в <code>Span&lt;char&gt;</code>:
         </p>
 
-        <div class="file-path">src/Zono.Core/Memory/SpanWriter.cs (фрагмент)</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Core/Memory/SpanWriter.cs (фрагмент)</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Core/Memory/SpanWriter.cs (фрагмент)</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public ref struct SpanWriter
 {
     private readonly Span&lt;char&gt; _buffer;
@@ -447,9 +482,14 @@ Assert.Equal(0, allocated); // ожидание: операция не алло�
     }
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Application/Orders/Formatting/OrderSummaryFormatter.cs</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Application/Orders/Formatting/OrderSummaryFormatter.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Application/Orders/Formatting/OrderSummaryFormatter.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public static class OrderSummaryFormatter
 {
     /// &lt;summary&gt;Максимальная длина одной строки при текущих форматах (с запасом).&lt;/summary&gt;
@@ -494,9 +534,14 @@ Assert.Equal(0, allocated); // ожидание: операция не алло�
     };
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Application/Orders/Formatting/OrderSummaryCsvBuilder.cs</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Application/Orders/Formatting/OrderSummaryCsvBuilder.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Application/Orders/Formatting/OrderSummaryCsvBuilder.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public sealed class OrderSummaryCsvBuilder
 {
     private const string Header = "id,customer,status,total,createdAt\n";
@@ -550,6 +595,8 @@ Assert.Equal(0, allocated); // ожидание: операция не алло�
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <p>
           Эндпоинт <code>GET /api/orders/export?limit=100</code> отдаёт <code>text/csv</code>:
@@ -558,8 +605,11 @@ Assert.Equal(0, allocated); // ожидание: операция не алло�
 
         <h2 id="s3-6">3.6 Доказательства в тестах</h2>
 
-        <div class="file-path">tests/Zono.Domain.Tests/Allocations.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · tests/Zono.Domain.Tests/Allocations.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">tests/Zono.Domain.Tests/Allocations.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">internal static class Allocations
 {
     public static long Measure(Action action)
@@ -572,6 +622,8 @@ Assert.Equal(0, allocated); // ожидание: операция не алло�
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <div class="table-responsive">
           <table class="table table-sm table-bordered book-table">

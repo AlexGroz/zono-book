@@ -351,6 +351,49 @@ details.interview[open] summary {
   margin-bottom: .5rem;
 }
 
+/* ---------- спойлеры с эталонным кодом ---------- */
+details.solution {
+  border: 1px solid var(--bs-border-color);
+  border-left: .28rem solid #6f42c1;
+  border-radius: .55rem;
+  padding: .7rem 1rem;
+  margin: 1.35rem 0;
+  background: var(--bs-body-bg);
+}
+
+details.solution > summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: #6f42c1;
+  list-style: none;
+}
+
+details.solution > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.solution > summary::before {
+  content: "▸ ";
+}
+
+details.solution[open] > summary::before {
+  content: "▾ ";
+}
+
+details.solution[open] > summary {
+  margin-bottom: .35rem;
+}
+
+details.solution .solution-hint {
+  color: var(--bs-secondary-color);
+  font-size: .9rem;
+  margin: .35rem 0 .75rem;
+}
+
+details.solution .file-path {
+  margin-top: .25rem;
+}
+
 table.book-table {
   font-size: .92rem;
 }

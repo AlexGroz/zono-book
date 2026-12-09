@@ -74,6 +74,28 @@
         </div>
       </div>
 
+      <div class="callout callout-tip">
+        <span class="callout-title">Как работать с главой</span>
+        Сначала пишете код сами по описанию разделов и запускаете проверки.
+        Готовые листинги спрятаны под спойлер «Решение · файл» — открывайте их после своей
+        попытки, чтобы сверить подход, а не копировать. Прогресс отмечается кнопкой в меню.
+      </div>
+
+      <div class="callout callout-goal">
+        <span class="callout-title">Задание главы (пишете сами)</span>
+        <ul class="mb-2">
+          <li><strong>Core:</strong> <code>OrderIndex</code> — словарь по <code>OrderId</code>, вторичный
+            индекс по статусу, top-N через <code>PriorityQueue</code>.</li>
+          <li><strong>Application:</strong> порт <code>IOrderReadModel</code>, <code>OrderSummary</code>,
+            запросы в <code>OrderService</code> с ограничением <code>limit</code>.</li>
+          <li><strong>Infrastructure:</strong> <code>InMemoryOrderReadModel</code> поверх индекса.</li>
+          <li><strong>Api:</strong> <code>GET /api/orders?status=&amp;limit=</code> и <code>GET /api/orders/latest</code>.</li>
+          <li><strong>Tests:</strong> поведение индекса, тест сложности на подсчёте сравнений, read model.</li>
+        </ul>
+        <p class="mb-0"><strong>Готово, если:</strong> <code>./scripts/check-chapter-02.sh</code> выдаёт PASS,
+          а тест сложности показывает, что top-k дешевле полной сортировки.</p>
+      </div>
+
       <div class="chapter-inline-toc callout callout-tip">
         <span class="callout-title">Содержание главы</span>
         <div id="chapter-toc"></div>
@@ -196,8 +218,11 @@ public IReadOnlyList&lt;Order&gt; LatestSlow(int count)
           при 10 000 и при 100 000 элементов, это и есть O(1) в терминах сравнений.
         </p>
 
-        <div class="file-path">tests/Zono.Core.Tests/Indexing/CollectionComplexityTests.cs (фрагменты)</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · tests/Zono.Core.Tests/Indexing/CollectionComplexityTests.cs (фрагменты)</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">tests/Zono.Core.Tests/Indexing/CollectionComplexityTests.cs (фрагменты)</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">private sealed class CountingOrderIdComparer : IEqualityComparer&lt;OrderId&gt;
 {
     public int EqualsCalls { get; private set; }
@@ -259,6 +284,8 @@ public void List_scan_does_one_comparison_per_element()
     Assert.Equal(size, comparer.EqualsCalls);         // O(n)
 }</code></pre>
         </div>
+        </details>
+
 
         <p>
           Третий тест доказывает, что top-k дешевле полной сортировки: он сравнивает число
@@ -273,8 +300,11 @@ public void List_scan_does_one_comparison_per_element()
           когда нужно понять реальные наносекунды и аллокации.
         </div>
 
-        <div class="file-path">src/Zono.Benchmarks/OrderIndexBenchmarks.cs (фрагмент)</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Benchmarks/OrderIndexBenchmarks.cs (фрагмент)</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Benchmarks/OrderIndexBenchmarks.cs (фрагмент)</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">[MemoryDiagnoser]
 public class OrderIndexBenchmarks
 {
@@ -305,6 +335,8 @@ public class OrderIndexBenchmarks
     public int Latest_10() =&gt; _index.Latest(10).Count;
 }</code></pre>
         </div>
+        </details>
+
 
         <p>
           Запуск: <code>dotnet run -c Release --project src/Zono.Benchmarks -- --filter *OrderIndex*</code>.
@@ -318,8 +350,11 @@ public class OrderIndexBenchmarks
           и куча для top-N. Никакой магии — только осознанный выбор.
         </p>
 
-        <div class="file-path">src/Zono.Core/Indexing/OrderIndex.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Core/Indexing/OrderIndex.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Core/Indexing/OrderIndex.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public sealed class OrderIndex
 {
     private readonly Dictionary&lt;OrderId, Order&gt; _byId = new();
@@ -413,6 +448,8 @@ public class OrderIndexBenchmarks
         return result;
     }</code></pre>
         </div>
+        </details>
+
 
         <p>
           Класс <strong>не потокобезопасен</strong> — осознанное решение главы 2. Мы не «забыли про
@@ -422,8 +459,11 @@ public class OrderIndexBenchmarks
 
         <h3>Читающая модель и API</h3>
 
-        <div class="file-path">src/Zono.Application/Abstractions/IOrderReadModel.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Application/Abstractions/IOrderReadModel.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Application/Abstractions/IOrderReadModel.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using Zono.Application.Orders;
 using Zono.Domain.Ordering;
 
@@ -445,14 +485,19 @@ public interface IOrderReadModel
     Task&lt;IReadOnlyList&lt;OrderSummary&gt;&gt; GetLatestAsync(int limit, CancellationToken cancellationToken);
 }</code></pre>
         </div>
+        </details>
+
 
         <p>
           <code>OrderSummary</code> — «плоский» элемент списка: без позиций и без агрегата.
           В главе 3 он станет <code>readonly struct</code>.
         </p>
 
-        <div class="file-path">src/Zono.Infrastructure/ReadModels/InMemoryOrderReadModel.cs (сокращённо)</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Infrastructure/ReadModels/InMemoryOrderReadModel.cs (сокращённо)</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Infrastructure/ReadModels/InMemoryOrderReadModel.cs (сокращённо)</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public sealed class InMemoryOrderReadModel : IOrderReadModel
 {
     private readonly OrderIndex _index = new();
@@ -496,6 +541,8 @@ public interface IOrderReadModel
         order.Version);
 }</code></pre>
         </div>
+        </details>
+
 
         <div class="callout callout-warn">
           <span class="callout-title">Двойная запись и предел `limit`</span>
@@ -505,8 +552,11 @@ public interface IOrderReadModel
           запрос «дай миллион строк» не должен ронять сервис.
         </div>
 
-        <div class="file-path">src/Zono.Api/Endpoints/OrderEndpoints.cs (новые маршруты)</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Api/Endpoints/OrderEndpoints.cs (новые маршруты)</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Api/Endpoints/OrderEndpoints.cs (новые маршруты)</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">orders.MapGet("/", async (
     OrderStatus? status,
     int? limit,
@@ -531,6 +581,8 @@ orders.MapGet("/latest", async (
     return Results.Ok(new { count = items.Count, items });
 });</code></pre>
         </div>
+        </details>
+
 
         <p>
           Маршрут <code>/latest</code> объявлен после <code>/{id}</code>, но роутер предпочитает

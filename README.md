@@ -10,6 +10,13 @@
 1. **Книгу** — `book/index.html` (Bootstrap, без сборки: открывается в браузере).
 2. **Рабочий код** — сервис заказов `Zono`, который собирается по книге глава за главой.
 
+## Формат книги: код пишете вы
+
+В каждой главе есть блок «Задание главы»: какие файлы и типы написать и когда считать готовым.
+Эталонные листинги спрятаны под спойлер «Решение · файл» — открывайте их после своей попытки,
+чтобы сверить подход. Команды, ожидаемый вывод, HTTP-запросы и таблицы остаются видимыми:
+это критерии проверки, а не решение.
+
 ## Как открыть книгу
 
 ```bash
@@ -125,6 +132,17 @@ git add . && git commit -m "ci: auto-deploy book" && git push
 
 Правило зафиксировано в `BOOK_PLAN.md` («Обязательный формат проверки в каждой главе»):
 новая глава не считается готовой без всех четырёх уровней.
+
+## Postman и HTTP-клиент
+
+- `http/zono.postman_collection.json` — коллекция Postman **v2.1** (проверена по официальной
+  схеме). Импорт: Postman → **Import → File**; файл скачивайте через кнопку **Raw** на GitHub,
+  иначе сохранится HTML-страница и Postman скажет `incorrect format`.
+- Проверить формат локально: `python3 scripts/check-postman.py http/zono.postman_collection.json`
+  (нужен `pip install jsonschema`, схема лежит в `http/postman-collection-v2.1.schema.json`).
+- Прогнать все запросы без Postman: `python3 scripts/run-postman-collection.py --base-url http://127.0.0.1:5080`.
+- После добавления эндпоинтов пересобрать коллекцию: `python3 scripts/generate-postman-collection.py`.
+- `http/zono.http` — те же запросы для VS Code REST Client / Rider / Visual Studio.
 
 ## Требования
 
