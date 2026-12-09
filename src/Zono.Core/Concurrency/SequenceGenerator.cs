@@ -1,28 +1,20 @@
 namespace Zono.Core.Concurrency;
 
 /// <summary>
-/// Монотонная последовательность без блокировок: один атомарный инкремент,
-/// никаких lock и никаких "потерянных" значений под конкуренцией.
-///
-/// Применение: порядковые номера событий, ключи идемпотентности (глава 8),
-/// трассировка аудита. Это НЕ распределённый генератор: в кластере из нескольких
-/// инстансов последовательности начнут пересекаться - для распределённого случая
-/// нужен PostgreSQL sequence или Snowflake-подобный id (обсуждается в главе 17).
+/// Монотонная последовательность. TODO (глава 5): Interlocked.Increment и Volatile.Read.
 /// </summary>
 public sealed class SequenceGenerator
 {
-    private long _value;
-
     public SequenceGenerator(long start = 0)
     {
-        _value = start;
     }
 
-    public long Current => Volatile.Read(ref _value);
+    public long Current =>
+        throw new NotImplementedException("Глава 5: SequenceGenerator.Current");
 
-    /// <summary>Атомарный инкремент: возвращает уникальное значение для каждого вызова.</summary>
-    public long Next() => Interlocked.Increment(ref _value);
+    public long Next() =>
+        throw new NotImplementedException("Глава 5: SequenceGenerator.Next");
 
-    /// <summary>Только для тестов и сценариев восстановления после сбоя.</summary>
-    public long Reset(long value) => Interlocked.Exchange(ref _value, value);
+    public long Reset(long value) =>
+        throw new NotImplementedException("Глава 5: SequenceGenerator.Reset");
 }

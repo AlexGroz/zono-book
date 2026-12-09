@@ -1,27 +1,13 @@
-using Zono.Domain.Common;
-
 namespace Zono.Domain.Ordering;
 
 /// <summary>
-/// Позиция заказа. Неизменяемая и значимая (readonly record struct):
-/// список позиций - это непрерывный массив значений, без указателей и объектов в куче.
-/// Любое изменение количества - это новая позиция.
+/// Позиция заказа. TODO (главы 1 и 3): проверки SKU/количества, расчёт суммы, readonly struct.
 /// </summary>
-public readonly record struct OrderLine
+public sealed record OrderLine
 {
     public OrderLine(string sku, int quantity, Money unitPrice)
     {
-        if (string.IsNullOrWhiteSpace(sku))
-        {
-            throw new DomainException("Order line requires a SKU.");
-        }
-
-        if (quantity <= 0)
-        {
-            throw new DomainException($"Order line quantity must be positive, but was {quantity}.");
-        }
-
-        Sku = sku.Trim();
+        Sku = sku;
         Quantity = quantity;
         UnitPrice = unitPrice;
     }
@@ -32,5 +18,6 @@ public readonly record struct OrderLine
 
     public Money UnitPrice { get; }
 
-    public Money Total => UnitPrice.Multiply(Quantity);
+    public Money Total =>
+        throw new NotImplementedException("Глава 1: OrderLine.Total");
 }

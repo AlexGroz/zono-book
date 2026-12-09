@@ -3,70 +3,26 @@ using Zono.Domain.Ordering;
 namespace Zono.Core.Indexing;
 
 /// <summary>
-/// Индекс заказов с lock-free чтением (глава 4).
-///
-/// Устройство: одно поле-ссылка на неизменяемое состояние. Читатель делает
-/// Volatile.Read и работает с целостным снимком без блокировок. Писатель строит новое
-/// состояние и публикует его через Interlocked.CompareExchange: если кто-то успел раньше,
-/// цикл повторяется на свежем снимке (классический CAS-цикл, глава 5 разбирает его по шагам).
-///
-/// Компромисс: под высокой конкуренцией писателей CAS-цикл может крутиться.
-/// У нас писателей мало (по одному воркеру на сервис), читателей - много.
+/// In-memory индекс заказов. TODO (глава 2): словарь по Id, вторичный индекс по статусу,
+/// top-N через PriorityQueue. В главе 4 он станет copy-on-write.
 /// </summary>
 public sealed class OrderIndex
 {
-    private OrderIndexState _current = OrderIndexState.Empty;
-
-    public int Count => Volatile.Read(ref _current).Count;
+    public int Count =>
+        throw new NotImplementedException("Глава 2: OrderIndex.Count");
 
     public bool TryGet(OrderId orderId, out OrderSnapshot snapshot) =>
-        Volatile.Read(ref _current).TryGet(orderId, out snapshot);
+        throw new NotImplementedException("Глава 2: OrderIndex.TryGet");
 
-    public void Upsert(OrderSnapshot snapshot)
-    {
-        while (true)
-        {
-            var current = Volatile.Read(ref _current);
-            var next = current.Upsert(snapshot);
+    public void Upsert(OrderSnapshot snapshot) =>
+        throw new NotImplementedException("Глава 2: OrderIndex.Upsert");
 
-            if (ReferenceEquals(Interlocked.CompareExchange(ref _current, next, current), current))
-            {
-                return;
-            }
-
-            // Проиграли гонку: перечитываем снимок и пробуем снова.
-        }
-    }
-
-    public bool Remove(OrderId orderId)
-    {
-        while (true)
-        {
-            var current = Volatile.Read(ref _current);
-            var next = current.Remove(orderId);
-
-            if (ReferenceEquals(next, current))
-            {
-                return false;
-            }
-
-            if (ReferenceEquals(Interlocked.CompareExchange(ref _current, next, current), current))
-            {
-                return true;
-            }
-        }
-    }
+    public bool Remove(OrderId orderId) =>
+        throw new NotImplementedException("Глава 2: OrderIndex.Remove");
 
     public IReadOnlyList<OrderSnapshot> ByStatus(OrderStatus status) =>
-        Volatile.Read(ref _current).ByStatus(status);
+        throw new NotImplementedException("Глава 2: OrderIndex.ByStatus");
 
-    public IReadOnlyList<OrderSnapshot> Latest(int count)
-    {
-        if (count <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(count), count, "Count must be positive.");
-        }
-
-        return Volatile.Read(ref _current).Latest(count);
-    }
+    public IReadOnlyList<OrderSnapshot> Latest(int count) =>
+        throw new NotImplementedException("Глава 2: OrderIndex.Latest");
 }

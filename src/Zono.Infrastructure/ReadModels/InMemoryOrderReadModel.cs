@@ -6,58 +6,20 @@ using Zono.Domain.Ordering;
 namespace Zono.Infrastructure.ReadModels;
 
 /// <summary>
-/// Проекция на основе <see cref="OrderIndex"/>.
-///
-/// С главы 4 здесь больше нет lock: индекс публикует неизменяемые снимки,
-/// поэтому чтение не блокируется и всегда видит целостное состояние.
-/// Обновляет проекцию только воркер-потребитель очереди (один писатель).
+/// Проекция поверх OrderIndex. TODO (глава 2): запись снимков и выборки;
+/// в главе 4 убрать блокировку за счёт copy-on-write.
 /// </summary>
 public sealed class InMemoryOrderReadModel : IOrderReadModel
 {
-    private readonly OrderIndex _index = new();
-
-    public void Upsert(OrderSnapshot snapshot) => _index.Upsert(snapshot);
+    public void Upsert(OrderSnapshot snapshot) =>
+        throw new NotImplementedException("Глава 2: InMemoryOrderReadModel.Upsert");
 
     public Task<IReadOnlyList<OrderSummary>> GetByStatusAsync(
         OrderStatus status,
         int limit,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
+        CancellationToken cancellationToken) =>
+        throw new NotImplementedException("Глава 2: InMemoryOrderReadModel.GetByStatusAsync");
 
-        var snapshots = _index.ByStatus(status);
-        var take = Math.Min(snapshots.Count, limit);
-        var result = new OrderSummary[take];
-
-        for (var i = 0; i < take; i++)
-        {
-            result[i] = ToSummary(snapshots[i]);
-        }
-
-        return Task.FromResult<IReadOnlyList<OrderSummary>>(result);
-    }
-
-    public Task<IReadOnlyList<OrderSummary>> GetLatestAsync(int limit, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var snapshots = _index.Latest(limit);
-        var result = new OrderSummary[snapshots.Count];
-
-        for (var i = 0; i < result.Length; i++)
-        {
-            result[i] = ToSummary(snapshots[i]);
-        }
-
-        return Task.FromResult<IReadOnlyList<OrderSummary>>(result);
-    }
-
-    private static OrderSummary ToSummary(OrderSnapshot snapshot) => new(
-        snapshot.Id,
-        snapshot.CustomerId,
-        snapshot.Status,
-        snapshot.Currency,
-        snapshot.Total,
-        snapshot.CreatedAt,
-        snapshot.Version);
+    public Task<IReadOnlyList<OrderSummary>> GetLatestAsync(int limit, CancellationToken cancellationToken) =>
+        throw new NotImplementedException("Глава 2: InMemoryOrderReadModel.GetLatestAsync");
 }

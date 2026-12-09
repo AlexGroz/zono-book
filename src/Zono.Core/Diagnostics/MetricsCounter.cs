@@ -1,38 +1,31 @@
-using Zono.Core.Concurrency;
-
 namespace Zono.Core.Diagnostics;
 
 /// <summary>
-/// Счётчики горячего пути. Инкремент - одна атомарная операция, без lock.
-/// Каждый счётчик лежит в своём 128-байтном слоте, чтобы ядра не инвалидировали
-/// кэш друг друга (false sharing).
+/// Счётчики горячего пути. TODO (глава 5): Interlocked + паддинг против false sharing.
 /// </summary>
 public sealed class MetricsCounter
 {
-    private PaddedLong _indexed;
-    private PaddedLong _dropped;
-    private PaddedLong _flushed;
+    public long Indexed =>
+        throw new NotImplementedException("Глава 5: MetricsCounter.Indexed");
 
-    public long Indexed => Interlocked.Read(ref _indexed.Value);
+    public long Dropped =>
+        throw new NotImplementedException("Глава 5: MetricsCounter.Dropped");
 
-    public long Dropped => Interlocked.Read(ref _dropped.Value);
+    public long Flushed =>
+        throw new NotImplementedException("Глава 5: MetricsCounter.Flushed");
 
-    public long Flushed => Interlocked.Read(ref _flushed.Value);
+    public void IncrementIndexed() =>
+        throw new NotImplementedException("Глава 5: MetricsCounter.IncrementIndexed");
 
-    public void IncrementIndexed() => Interlocked.Increment(ref _indexed.Value);
+    public void IncrementDropped() =>
+        throw new NotImplementedException("Глава 5: MetricsCounter.IncrementDropped");
 
-    public void IncrementDropped() => Interlocked.Increment(ref _dropped.Value);
+    public void AddFlushed(int count) =>
+        throw new NotImplementedException("Глава 5: MetricsCounter.AddFlushed");
 
-    public void AddFlushed(int count)
-    {
-        if (count > 0)
-        {
-            Interlocked.Add(ref _flushed.Value, count);
-        }
-    }
-
-    public MetricsSnapshot Snapshot() => new(Indexed, Dropped, Flushed);
+    public MetricsSnapshot Snapshot() =>
+        throw new NotImplementedException("Глава 5: MetricsCounter.Snapshot");
 }
 
-/// <summary>Согласованный (по моментам чтения) снимок счётчиков для диагностики.</summary>
+/// <summary>Снимок счётчиков для диагностики.</summary>
 public readonly record struct MetricsSnapshot(long Indexed, long Dropped, long Flushed);
