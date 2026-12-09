@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="ru" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 2. Структуры данных и вычислительная сложность — Zono</title>
+  <meta name="description" content="Dictionary, HashSet, SortedDictionary, PriorityQueue: сложность, хеширование, доказательство big O на подсчёте сравнений, индекс заказов и читающая модель.">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css" rel="stylesheet">
+  <link href="../assets/css/book.css" rel="stylesheet">
+</head>
+<body data-chapter="ch02">
+  <aside class="book-sidebar">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <a class="book-brand" href="../index.html">Zono<span>.</span>book</a>
+      <button id="theme-toggle" class="btn btn-sm btn-outline-secondary" type="button" aria-label="Сменить тему">
+        <i id="theme-icon" class="bi bi-moon-stars"></i>
+      </button>
+    </div>
+    <div class="mb-3">
+      <div class="d-flex justify-content-between small text-secondary">
+        <span>Прогресс главы</span><span>2 из 25</span>
+      </div>
+      <div class="progress chapter-progress" role="progressbar" aria-label="Прогресс главы">
+        <div id="chapter-bar" class="progress-bar bg-success" style="width: 8%"></div>
+      </div>
+      <button id="mark-chapter" class="btn btn-sm btn-outline-success w-100 mt-2" type="button"></button>
+    </div>
+    <nav aria-label="Оглавление книги"><ul id="book-nav" class="book-toc"></ul></nav>
+  </aside>
+
+  <main class="book-main">
+    <div class="book-content">
+      <div class="chapter-kicker mb-2">Часть I · Глава 2</div>
+      <h1>Структуры данных и вычислительная сложность</h1>
+      <p class="lead">
+        «Дай заказы в статусе» и «дай десять последних» — два запроса, которые ломают наивную
+        реализацию на миллионе записей. Выбираем коллекции по числам, доказываем сложность
+        подсчётом сравнений и строим индекс, на котором дальше проверяются память и конкурентность.
+      </p>
+
+      <div class="row g-3 my-4">
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Цель главы</span>
+            <p class="mb-0 mt-1">Выбирать коллекцию по сложности и константам, увидеть ловушку
+              мутабельного агрегата во вторичном индексе и получить читающую модель с O(1)
+              доступом по статусу и top-N без полной сортировки.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Что делаем</span>
+            <p class="mb-0 mt-1"><code>Zono.Core</code> с <code>OrderIndex</code>, порт
+              <code>IOrderReadModel</code>, <code>OrderSummary</code>, in-memory проекция,
+              два эндпоинта, детерминированные тесты сложности и BenchmarkDotNet.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Зачем именно сейчас</span>
+            <p class="mb-0 mt-1">В главе 1 появился домен и доступ «по id». Следующий вопрос —
+              какие запросы нужны и сколько они стоят. Только после выбора структур есть смысл
+              считать цену элементов (глава 3) и защищать их от гонок (главы 4–5).</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Закрываем из требований</span>
+            <p class="mb-0 mt-1">Внутреннее устройство и сложность стандартных структур данных,
+              big O на практике, разделение чтения и записи (первые шаги к CQRS).</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="chapter-inline-toc callout callout-tip">
+        <span class="callout-title">Содержание главы</span>
+        <div id="chapter-toc"></div>
+      </div>
+
+      <article id="chapter-body">
+        <h2 id="s2-1">2.1 Задача: два запроса, которые всё решают</h2>
+
+        <p>
+          Требование F6 звучит буднично: «заказы в статусе» и «последние N». Реализация «в лоб» —
+          перебрать всё и отфильтровать.
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">// Плохо: O(n) на каждый запрос + материализация списка
+public IReadOnlyList&lt;Order&gt; ByStatusSlow(OrderStatus status)
+    =&gt; _orders.Values.Where(o =&gt; o.Status == status).ToList();
+
+// Ещё хуже: сортировка всех заказов ради десяти последних, O(n log n)
+public IReadOnlyList&lt;Order&gt; LatestSlow(int count)
+    =&gt; _orders.Values.OrderByDescending(o =&gt; o.CreatedAt).Take(count).ToList();</code></pre>
+        </div>
+
+        <p>
+          На тысяче заказов это незаметно. На миллионе — миллион проверок на каждый HTTP-запрос,
+          плюс аллокация списка. При 3 000 RPS чтения (бюджет из главы 1) это 3 миллиарда сравнений
+          в секунду: проблема не в «микрооптимизации», а в неправильном алгоритме.
+        </p>
+
+        <div class="callout callout-why">
+          <span class="callout-title">Зачем именно сейчас</span>
+          Требования и объёмы известны (глава 1), домен есть и ломать его ради запросов нельзя.
+          Значит, нужен отдельный слой чтения со своими структурами. Это первый шаг к CQRS
+          (глава 9): запись остаётся строгой, чтение становится быстрым.
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Операция</th><th>Требование</th></tr></thead>
+            <tbody>
+              <tr><td>Найти по <code>OrderId</code></td><td>O(1) в среднем</td></tr>
+              <tr><td>Все заказы в статусе</td><td>O(k), k — размер выборки</td></tr>
+              <tr><td>Последние N</td><td>O(n log N), без полной сортировки</td></tr>
+              <tr><td>Вставка заказа</td><td>O(1) в среднем</td></tr>
+              <tr><td>Смена статуса</td><td>O(1): перенос между корзинами</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="s2-2">2.2 Анатомия коллекций .NET</h2>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead>
+              <tr><th>Коллекция</th><th>Устройство</th><th>Доступ</th><th>Память</th><th>Где в Zono</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>T[]</code></td><td>непрерывный блок</td><td>O(1)</td><td>минимум + заголовок</td><td>буферы, снапшоты</td></tr>
+              <tr><td><code>List&lt;T&gt;</code></td><td>массив + count, растёт ×2</td><td>O(1) по индексу, O(n) поиск</td><td>до 2× запаса</td><td>позиции заказа</td></tr>
+              <tr><td><code>Dictionary&lt;K,V&gt;</code></td><td>бакеты + записи (хеш, next)</td><td>O(1) средн., O(n) худший</td><td>~2 массива + выравнивание</td><td>индекс по id</td></tr>
+              <tr><td><code>HashSet&lt;T&gt;</code></td><td>то же без значения</td><td>O(1) средн.</td><td>как Dictionary</td><td>корзины статусов</td></tr>
+              <tr><td><code>SortedDictionary&lt;K,V&gt;</code></td><td>красно-чёрное дерево</td><td>O(log n)</td><td>узел на элемент</td><td>диапазоны по времени (глава 7)</td></tr>
+              <tr><td><code>SortedSet&lt;T&gt;</code></td><td>дерево</td><td>O(log n)</td><td>узел на элемент</td><td>уникальные окна</td></tr>
+              <tr><td><code>LinkedList&lt;T&gt;</code></td><td>двусвязный список</td><td>O(1) вставка по узлу, O(n) поиск</td><td>2 ссылки на элемент</td><td>LRU-кэш (глава 12)</td></tr>
+              <tr><td><code>Queue/Stack</code></td><td>кольцевой массив / массив</td><td>O(1) с концов</td><td>как List</td><td>BFS (глава 23)</td></tr>
+              <tr><td><code>PriorityQueue&lt;T,P&gt;</code></td><td>двоичная куча</td><td>O(log n) вставка, O(1) peek</td><td>массив пар</td><td>top-N, Дейкстра</td></tr>
+              <tr><td><code>Immutable*</code></td><td>деревья с общими узлами</td><td>O(log n)</td><td>общие поддеревья</td><td>снимки в главе 4</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Что важно помнить про константы</h3>
+        <ul>
+          <li><code>List&lt;T&gt;</code> при росте копирует весь массив: <code>Add</code> амортизированно O(1), но отдельная вставка может стоить O(n). Если размер известен — задавайте capacity.</li>
+          <li><code>Dictionary</code> «O(1)» — это O(1) при хорошем хеше. Плохой <code>GetHashCode</code> превращает его в O(n), а злонамеренные ключи — в hash-DoS.</li>
+          <li><code>SortedList</code> ищет бинпоиском O(log n), но вставка — O(n) из-за сдвига массива. Для «много вставок» он хуже дерева.</li>
+          <li><code>LinkedList</code> почти всегда проигрывает <code>List</code> из-за кэш-промахов: каждый узел — отдельный объект в куче.</li>
+        </ul>
+
+        <div class="callout callout-interview">
+          <span class="callout-title">Типичный вопрос</span>
+          «Почему <code>Dictionary</code> в среднем O(1), а <code>SortedDictionary</code> — O(log n)?»
+          Потому что первый вычисляет номер бакета по хешу (обращение к массиву), а второй спускается
+          по красно-чёрному дереву, поддерживая порядок ключей. Порядок — это дополнительная работа,
+          и платить за него нужно только если он действительно нужен запросу.
+        </div>
+
+        <h2 id="s2-3">2.3 Хеширование и равенство</h2>
+
+        <p>
+          Хеш-таблица работает, только если <code>Equals</code> и <code>GetHashCode</code> согласованы:
+          равные объекты обязаны иметь одинаковый хеш. Нарушение этого контракта — классический баг,
+          который «иногда» теряет записи.
+        </p>
+
+        <ul>
+          <li><code>record struct OrderId(Guid Value)</code> реализует <code>IEquatable&lt;OrderId&gt;</code>,
+            поэтому <code>EqualityComparer&lt;OrderId&gt;.Default</code> не бокеит и вызывает
+            <code>Guid.GetHashCode</code> напрямую.</li>
+          <li>Ключ-строка (например, SKU) хешируется рандомизированно с процесса — это защита от
+            подбора коллизий, но означает, что порядок обхода между запусками разный.</li>
+          <li>Если нужен порядок обхода или диапазоны — берите <code>SortedDictionary</code>/<code>SortedSet</code>
+            и передавайте <code>IComparer</code> явно.</li>
+        </ul>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Ловушка, которую мы поймали в главе 2</span>
+          Индекс сначала читал статус из самого агрегата: <code>existing.Status</code>. Но агрегат
+          мутабельный и общий — к моменту повторного <code>Upsert</code> его <code>Status</code> уже
+          новый, и старая запись оставалась в корзине <code>Pending</code>. Вторичный индекс обязан
+          <em>помнить</em>, в какой корзине лежит ключ (<code>_statusById</code>), а не спрашивать
+          у изменяемого объекта.
+        </div>
+
+        <h2 id="s2-4">2.4 Как доказывать big O, а не «на глаз»</h2>
+
+        <p>
+          Секундомер на ноутбуке показывает шум: JIT, частоты, соседние процессы. Есть способ
+          надёжнее — считать <strong>операции</strong>. Если словарь делает одно сравнение на поиск
+          при 10 000 и при 100 000 элементов, это и есть O(1) в терминах сравнений.
+        </p>
+
+        <div class="file-path">tests/Zono.Core.Tests/Indexing/CollectionComplexityTests.cs (фрагменты)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">private sealed class CountingOrderIdComparer : IEqualityComparer&lt;OrderId&gt;
+{
+    public int EqualsCalls { get; private set; }
+    public int HashCalls { get; private set; }
+
+    public bool Equals(OrderId x, OrderId y)
+    {
+        EqualsCalls++;
+        return x == y;
+    }
+
+    public int GetHashCode(OrderId obj)
+    {
+        HashCalls++;
+        return obj.GetHashCode();
+    }
+}
+
+[Fact]
+public void Dictionary_lookup_does_not_depend_on_size()
+{
+    const int size = 10_000;
+    var comparer = new CountingOrderIdComparer();
+    var dictionary = new Dictionary&lt;OrderId, int&gt;(size, comparer);
+    for (var i = 0; i &lt; size; i++)
+    {
+        dictionary.Add(new OrderId(Guid.NewGuid()), i);
+    }
+
+    var target = dictionary.Keys.First();
+
+    comparer.Reset();
+    Assert.True(dictionary.TryGetValue(target, out _));
+
+    Assert.Equal(1, comparer.HashCalls);              // O(1) по хешу
+    Assert.InRange(comparer.EqualsCalls, 1, 8);       // 1 + редкие коллизии
+}
+
+[Fact]
+public void List_scan_does_one_comparison_per_element()
+{
+    const int size = 1_000;
+    var comparer = new CountingOrderIdComparer();
+    var list = new List&lt;OrderId&gt;(size);
+    // ... заполнили ...
+
+    var target = list[^1];
+    var foundAt = -1;
+    for (var i = 0; i &lt; list.Count; i++)
+    {
+        if (comparer.Equals(list[i], target))
+        {
+            foundAt = i;
+            break;
+        }
+    }
+
+    Assert.Equal(size - 1, foundAt);
+    Assert.Equal(size, comparer.EqualsCalls);         // O(n)
+}</code></pre>
+        </div>
+
+        <p>
+          Третий тест доказывает, что top-k дешевле полной сортировки: он сравнивает число
+          сравнений у min-heap размера k и у <code>Array.Sort</code> на одних и тех же данных.
+          Данные детерминированные (LCG), поэтому тест не флейкует.
+        </p>
+
+        <div class="callout callout-interview">
+          <span class="callout-title">Почему не BenchmarkDotNet в CI</span>
+          Микробенчмарки зависят от машины и шумят: их нельзя ставить воротами сборки.
+          В CI — детерминированные тесты на сравнениях; BenchmarkDotNet — локально,
+          когда нужно понять реальные наносекунды и аллокации.
+        </div>
+
+        <div class="file-path">src/Zono.Benchmarks/OrderIndexBenchmarks.cs (фрагмент)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">[MemoryDiagnoser]
+public class OrderIndexBenchmarks
+{
+    [Params(1_000, 100_000)]
+    public int Size { get; set; }
+
+    [Benchmark(Baseline = true)]
+    public bool Dictionary_lookup_by_id() =&gt; _index.TryGet(_probeId, out _);
+
+    [Benchmark]
+    public int List_linear_scan_by_id()
+    {
+        for (var i = 0; i &lt; _orders.Count; i++)
+        {
+            if (_orders[i].Id == _probeId)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    [Benchmark]
+    public int By_status_count() =&gt; _index.ByStatus(OrderStatus.Confirmed).Count;
+
+    [Benchmark]
+    public int Latest_10() =&gt; _index.Latest(10).Count;
+}</code></pre>
+        </div>
+
+        <p>
+          Запуск: <code>dotnet run -c Release --project src/Zono.Benchmarks -- --filter *OrderIndex*</code>.
+          Быстрая проверка, что проект жив: добавьте <code>--job Dry</code>.
+        </p>
+
+        <h2 id="s2-5">2.5 Индекс заказов</h2>
+
+        <p>
+          Три структуры, каждая под свою операцию: первичный словарь, вторичный индекс по статусу
+          и куча для top-N. Никакой магии — только осознанный выбор.
+        </p>
+
+        <div class="file-path">src/Zono.Core/Indexing/OrderIndex.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public sealed class OrderIndex
+{
+    private readonly Dictionary&lt;OrderId, Order&gt; _byId = new();
+
+    // Статус хранится отдельно, а не читается из агрегата: агрегат мутабельный и общий.
+    // Вторичный индекс обязан помнить, в какой корзине он реально лежит.
+    private readonly Dictionary&lt;OrderId, OrderStatus&gt; _statusById = new();
+    private readonly Dictionary&lt;OrderStatus, HashSet&lt;OrderId&gt;&gt; _byStatus = new();
+
+    public int Count =&gt; _byId.Count;
+
+    public bool TryGet(OrderId orderId, [NotNullWhen(true)] out Order? order)
+        =&gt; _byId.TryGetValue(orderId, out order);
+
+    public void Upsert(Order order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+
+        if (_statusById.TryGetValue(order.Id, out var previous) &amp;&amp; previous != order.Status)
+        {
+            RemoveFromStatusIndex(previous, order.Id);
+        }
+
+        _byId[order.Id] = order;
+        _statusById[order.Id] = order.Status;
+        AddToStatusIndex(order.Status, order.Id);
+    }
+
+    public bool Remove(OrderId orderId)
+    {
+        if (!_byId.Remove(orderId))
+        {
+            return false;
+        }
+
+        if (_statusById.Remove(orderId, out var previous))
+        {
+            RemoveFromStatusIndex(previous, orderId);
+        }
+
+        return true;
+    }
+
+    public IReadOnlyCollection&lt;Order&gt; ByStatus(OrderStatus status)
+    {
+        if (!_byStatus.TryGetValue(status, out var ids) || ids.Count == 0)
+        {
+            return Array.Empty&lt;Order&gt;();
+        }
+
+        var result = new List&lt;Order&gt;(ids.Count);
+        foreach (var id in ids)
+        {
+            result.Add(_byId[id]);
+        }
+
+        return result;
+    }
+
+    /// &lt;summary&gt;
+    /// k самых новых: min-heap размера k по CreatedAt.
+    /// Каждый заказ стоит O(log k) вместо O(n log n) полной сортировки.
+    /// &lt;/summary&gt;
+    public IReadOnlyList&lt;Order&gt; Latest(int count)
+    {
+        var heap = new PriorityQueue&lt;Order, DateTimeOffset&gt;(Math.Min(count, _byId.Count));
+
+        foreach (var order in _byId.Values)
+        {
+            if (heap.Count &lt; count)
+            {
+                heap.Enqueue(order, order.CreatedAt);
+                continue;
+            }
+
+            heap.TryPeek(out _, out var oldestInHeap);
+            if (order.CreatedAt &gt; oldestInHeap)
+            {
+                heap.Dequeue();
+                heap.Enqueue(order, order.CreatedAt);
+            }
+        }
+
+        // Куча отдаёт от меньшего приоритета к большему: разворачиваем.
+        var result = new Order[heap.Count];
+        for (var i = result.Length - 1; i &gt;= 0; i--)
+        {
+            result[i] = heap.Dequeue();
+        }
+
+        return result;
+    }</code></pre>
+        </div>
+
+        <p>
+          Класс <strong>не потокобезопасен</strong> — осознанное решение главы 2. Мы не «забыли про
+          lock», а разделили задачи: сначала правильная структура, потом корректная конкурентность
+          (глава 4 заменит словари на неизменяемые снимки).
+        </p>
+
+        <h3>Читающая модель и API</h3>
+
+        <div class="file-path">src/Zono.Application/Abstractions/IOrderReadModel.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Zono.Application.Orders;
+using Zono.Domain.Ordering;
+
+namespace Zono.Application.Abstractions;
+
+/// &lt;summary&gt;
+/// Порт читающей модели (сторона запросов в CQRS). Запись и чтение разделены:
+/// список заказов не должен поднимать весь агрегат с позициями из БД.
+/// &lt;/summary&gt;
+public interface IOrderReadModel
+{
+    void Upsert(Order order);
+
+    Task&lt;IReadOnlyList&lt;OrderSummary&gt;&gt; GetByStatusAsync(
+        OrderStatus status,
+        int limit,
+        CancellationToken cancellationToken);
+
+    Task&lt;IReadOnlyList&lt;OrderSummary&gt;&gt; GetLatestAsync(int limit, CancellationToken cancellationToken);
+}</code></pre>
+        </div>
+
+        <p>
+          <code>OrderSummary</code> — «плоский» элемент списка: без позиций и без агрегата.
+          В главе 3 он станет <code>readonly struct</code>.
+        </p>
+
+        <div class="file-path">src/Zono.Infrastructure/ReadModels/InMemoryOrderReadModel.cs (сокращённо)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public sealed class InMemoryOrderReadModel : IOrderReadModel
+{
+    private readonly OrderIndex _index = new();
+
+    // ВРЕМЕННО: индекс не потокобезопасен. Это честный lock-костыль главы 2,
+    // который глава 4 уберёт вместе с переходом на copy-on-write.
+    private readonly object _gate = new();
+
+    public void Upsert(Order order)
+    {
+        lock (_gate)
+        {
+            _index.Upsert(order);
+        }
+    }
+
+    public Task&lt;IReadOnlyList&lt;OrderSummary&gt;&gt; GetLatestAsync(int limit, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        lock (_gate)
+        {
+            var orders = _index.Latest(limit);
+            var result = new OrderSummary[orders.Count];
+            for (var i = 0; i &lt; result.Length; i++)
+            {
+                result[i] = ToSummary(orders[i]);
+            }
+
+            return Task.FromResult&lt;IReadOnlyList&lt;OrderSummary&gt;&gt;(result);
+        }
+    }
+
+    private static OrderSummary ToSummary(Order order) =&gt; new(
+        order.Id,
+        order.CustomerId,
+        order.Status,
+        order.Currency,
+        order.Total.Amount,
+        order.CreatedAt,
+        order.Version);
+}</code></pre>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Двойная запись и предел `limit`</span>
+          <code>OrderService</code> пишет и в репозиторий, и в проекцию. Это работает только потому,
+          что оба живут в одном процессе. Глава 4 сделает проекцию асинхронной (очередь), глава 15 —
+          через outbox и Kafka. Плюс на границе use case стоит <code>Math.Clamp(limit, 1, 200)</code>:
+          запрос «дай миллион строк» не должен ронять сервис.
+        </div>
+
+        <div class="file-path">src/Zono.Api/Endpoints/OrderEndpoints.cs (новые маршруты)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">orders.MapGet("/", async (
+    OrderStatus? status,
+    int? limit,
+    OrderService service,
+    CancellationToken cancellationToken) =&gt;
+{
+    var take = limit ?? 20;
+
+    var items = status is null
+        ? await service.GetLatestAsync(take, cancellationToken)
+        : await service.GetByStatusAsync(status.Value, take, cancellationToken);
+
+    return Results.Ok(new { count = items.Count, items });
+});
+
+orders.MapGet("/latest", async (
+    int? limit,
+    OrderService service,
+    CancellationToken cancellationToken) =&gt;
+{
+    var items = await service.GetLatestAsync(limit ?? 10, cancellationToken);
+    return Results.Ok(new { count = items.Count, items });
+});</code></pre>
+        </div>
+
+        <p>
+          Маршрут <code>/latest</code> объявлен после <code>/{id}</code>, но роутер предпочитает
+          литеральный сегмент параметру — конфликта нет. Это стоит знать: «странные» 404 на
+          <code>/latest</code> обычно означают, что литерал объявлен как параметр.
+        </p>
+
+        <h2 id="s2-6">2.6 Что проверяем</h2>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Проект</th><th>Тестов</th><th>Ключевые проверки</th></tr></thead>
+            <tbody>
+              <tr><td><code>Zono.Core.Tests</code></td><td>13</td><td>Upsert/Remove, перенос между корзинами, порядок top-N, отсутствие дублей, сложность на сравнениях</td></tr>
+              <tr><td><code>Zono.Infrastructure.Tests</code></td><td>5</td><td>фильтр по статусу, лимит, порядок, отмена</td></tr>
+              <tr><td>всего</td><td>43</td><td>+ 25 из главы 1</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="s2-7">2.7 Проверка главы</h2>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">./scripts/check-chapter-02.sh</code></pre>
+        </div>
+
+        <p>Скрипт проверяет не только тесты, но и поведение на живом API:</p>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Шаг</th><th>Ожидание</th></tr></thead>
+            <tbody>
+              <tr><td>создать 3 заказа, подтвердить второй</td><td>все три создания — <code>201</code></td></tr>
+              <tr><td><code>GET /api/orders?status=Confirmed</code></td><td><code>count:1</code>, это именно второй заказ</td></tr>
+              <tr><td><code>GET /api/orders/latest?limit=2</code></td><td><code>count:2</code>, первый элемент — самый новый (третий)</td></tr>
+              <tr><td><code>GET /api/orders?limit=999999</code></td><td>не больше 200 элементов (clamp)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Ожидаемый финал:</p>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-text">== 4/4 read model scenario
+PASS: chapter 2 is green (index, read model, list endpoints)</code></pre>
+        </div>
+
+        <h3>Если полная проверка недоступна</h3>
+        <ul class="checklist">
+          <li><code>dotnet test</code> зелёный, суммарно 43 теста.</li>
+          <li>Тест <code>Dictionary_lookup_does_not_depend_on_size</code> проходит: на 10 000 ключей — 1 хеш и 1–2 сравнения.</li>
+          <li><code>Latest(5)</code> на 50 заказах возвращает ровно 5 и в порядке «новые первыми».</li>
+          <li>После <code>Confirm</code> заказ исчезает из корзины <code>Pending</code> и появляется в <code>Confirmed</code>.</li>
+          <li>Повторный <code>Upsert</code> того же заказа не увеличивает <code>count</code>.</li>
+        </ul>
+
+        <h2 id="s2-8">2.8 Вопросы для самопроверки</h2>
+
+        <details class="interview">
+          <summary>Почему top-N через кучу лучше полной сортировки?</summary>
+          <p>
+            Полная сортировка даёт O(n log n) сравнений независимо от N. Куча размера k — O(n log k):
+            для n = 10⁶ и k = 10 это примерно 33 тысячи операций против 20 миллионов. Плюс
+            не нужно материализовать и сортировать весь массив.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Что будет, если <code>GetHashCode</code> вернёт константу?</summary>
+          <p>
+            Все ключи попадут в один бакет, поиск выродится в линейный перебор O(n), а вставка
+            станет квадратичной на большом объёме. Именно поэтому хеш строки в .NET рандомизирован:
+            это защита от намеренного подбора коллизий (hash-DoS).
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Зачем третья структура <code>_statusById</code>?</summary>
+          <p>
+            Чтобы вторичный индекс знал фактическое местоположение ключа. Агрегат мутабельный:
+            его <code>Status</code> меняется до того, как мы обновим индекс. Если доверять агрегату,
+            старая корзина навсегда сохранит «фантом».
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Почему <code>ByStatus</code> возвращает материализованный список, а не <code>IEnumerable</code>?</summary>
+          <p>
+            <code>IEnumerable</code> по внутреннему <code>HashSet</code> — это ленивый обход живой
+            коллекции: её изменение во время обхода бросит <code>InvalidOperationException</code>,
+            а возврат наружу даст доступ к внутреннему состоянию. Материализация разрывает связь
+            (за неё платим аллокацией — в главе 4 заменим на массив из снимка).
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Как проверить сложность, не имея права запускать бенчмарки?</summary>
+          <p>
+            Считать операции: компаратор-обёртка считает <code>Equals</code>/<code>Compare</code>,
+            тест утверждает границу. Это детерминированно, быстро и не зависит от машины CI.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Почему индекс не потокобезопасен и почему это нормально на этом шаге?</summary>
+          <p>
+            Мы только что выбрали правильную структуру и доказали её сложность. Добавлять
+            конкурентность одновременно — значит смешать две проблемы и не понять, какая из них
+            сломалась. В главе 4 меняем представление на неизменяемые снимки и получаем lock-free
+            чтение, не меняя алгоритм.
+          </p>
+        </details>
+
+        <h3>Мост к главе 3</h3>
+        <p>
+          Индекс работает, но каждый заказ — это объект с <code>List&lt;OrderLine&gt;</code>,
+          а каждая позиция и деньги — отдельные объекты в куче. При 10 000 заказов и 5 позициях
+          это 60 000+ аллокаций, которые GC будет собирать. Глава 3 отвечает на вопрос «сколько
+          стоит один элемент» и переводит горячий путь на значимые типы и <code>Span</code>.
+        </p>
+
+        <div class="chapter-nav">
+          <a class="btn btn-outline-secondary" href="01-requirements-to-walking-skeleton.html">
+            <i class="bi bi-arrow-left me-1"></i>Глава 1
+          </a>
+          <a class="btn btn-primary" href="03-memory-gc-value-types.html">
+            Глава 3. Память и значимые типы<i class="bi bi-arrow-right ms-1"></i>
+          </a>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <button id="nav-toggle" class="btn btn-primary nav-toggle" type="button" aria-label="Открыть меню">
+    <i class="bi bi-list fs-5"></i>
+  </button>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/json.min.js"></script>
+  <script src="../assets/js/toc.js"></script>
+  <script src="../assets/js/book.js"></script>
+</body>
+</html>

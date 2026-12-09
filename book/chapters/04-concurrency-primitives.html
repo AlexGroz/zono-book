@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="ru" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 4. Примитивы синхронизации и потокобезопасные коллекции — Zono</title>
+  <meta name="description" content="lock, Monitor, SemaphoreSlim, ReaderWriterLockSlim, ConcurrentDictionary, Channel: убираем грубую блокировку из чтения и строим асинхронную проекцию с backpressure.">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css" rel="stylesheet">
+  <link href="../assets/css/book.css" rel="stylesheet">
+</head>
+<body data-chapter="ch04">
+  <aside class="book-sidebar">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <a class="book-brand" href="../index.html">Zono<span>.</span>book</a>
+      <button id="theme-toggle" class="btn btn-sm btn-outline-secondary" type="button" aria-label="Сменить тему">
+        <i id="theme-icon" class="bi bi-moon-stars"></i>
+      </button>
+    </div>
+    <div class="mb-3">
+      <div class="d-flex justify-content-between small text-secondary">
+        <span>Прогресс главы</span><span>4 из 25</span>
+      </div>
+      <div class="progress chapter-progress" role="progressbar" aria-label="Прогресс главы">
+        <div id="chapter-bar" class="progress-bar bg-success" style="width: 8%"></div>
+      </div>
+      <button id="mark-chapter" class="btn btn-sm btn-outline-success w-100 mt-2" type="button"></button>
+    </div>
+    <nav aria-label="Оглавление книги"><ul id="book-nav" class="book-toc"></ul></nav>
+  </aside>
+
+  <main class="book-main">
+    <div class="book-content">
+      <div class="chapter-kicker mb-2">Часть I · Глава 4</div>
+      <h1>Примитивы синхронизации и потокобезопасные коллекции</h1>
+      <p class="lead">
+        Индекс корректен ровно до первого параллельного запроса. Убираем lock из читающего пути через copy-on-write, добавляем ограниченную очередь и воркер, который обновляет проекцию асинхронно.
+      </p>
+
+      <div class="row g-3 my-4">
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Цель главы</span>
+            <p class="mb-0 mt-1">Убрать грубый <code>lock</code> из читающего пути, сделать проекцию
+              конкурентной без потери инвариантов и получить ограниченную очередь с backpressure
+              и корректной остановкой.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Что делаем</span>
+            <p class="mb-0 mt-1">Неизменяемые снимки + CAS-публикация индекса,
+              <code>Channel&lt;T&gt;</code> с <code>BoundedChannelFullMode.Wait</code>,
+              <code>OrderProjectionWorker</code>, стресс- и backpressure-тесты.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Зачем именно сейчас</span>
+            <p class="mb-0 mt-1">Элементы дешёвые и неизменяемые (глава 3) — значит их можно
+              безопасно копировать и публиковать. Это делает copy-on-write дешёвым. Без главы 3
+              копирование агрегатов было бы дороже блокировок.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Закрываем из требований</span>
+            <p class="mb-0 mt-1">Примитивы синхронизации, потокобезопасные коллекции,
+              <code>Channel</code> и backpressure, асинхронная проекция (шаг к CQRS и Kafka).</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="chapter-inline-toc callout callout-tip">
+        <span class="callout-title">Содержание главы</span>
+        <div id="chapter-toc"></div>
+      </div>
+
+      <article id="chapter-body">
+        <h2 id="s4-1">4.1 Что не так с текущим lock</h2>
+
+        <p>
+          В главе 2 читающая модель защищена одним <code>object _gate</code>. Под нагрузкой это
+          означает: пока воркер пишет один заказ, <b>все</b> читатели стоят. При 3 000 RPS чтения
+          и 300 RPS записи мы получаем сериализацию несвязанных операций.
+        </p>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Ещё хуже: lock не спасает данные</span>
+          Индекс хранил <em>ссылки</em> на мутабельные агрегаты. Даже под lock читатель мог получить
+          объект, который прямо сейчас меняет другой поток (снаружи индекса). Блокировка защищала
+          структуру, но не состояние элементов. Лечится не «большим lock», а неизменяемыми
+          снимками: в индекс попадает копия-значение.
+        </div>
+
+        <p>
+          Правильная модель для «много читателей, редкие записи»: неизменяемое состояние +
+          атомарная замена ссылки. Читатель не блокируется и всегда видит целостный снимок.
+        </p>
+
+        <h2 id="s4-2">4.2 Примитивы синхронизации: что и когда</h2>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Примитив</th><th>Когда</th><th>Особенности</th></tr></thead>
+            <tbody>
+              <tr><td><code>lock</code> / <code>Monitor</code></td><td>короткая критическая секция, один процесс</td><td>реентерабелен, дешёв при низкой конкуренции; не для <code>await</code></td></tr>
+              <tr><td><code>SemaphoreSlim</code></td><td>ограничить число параллельных операций; async-совместим</td><td><code>WaitAsync</code> + <code>Release</code> в <code>finally</code></td></tr>
+              <tr><td><code>ReaderWriterLockSlim</code></td><td>много читателей, редкая запись</td><td>дороже lock; полезен для длинных секций</td></tr>
+              <tr><td><code>Mutex</code></td><td>межпроцессная синхронизация</td><td>медленно, ядро ОС, не для горячего пути</td></tr>
+              <tr><td><code>ManualResetEventSlim</code></td><td>«дождаться события»</td><td>гибридный spin + wait</td></tr>
+              <tr><td><code>SpinLock</code>/<code>SpinWait</code></td><td>очень короткие секции без конкуренции</td><td>жжёт CPU; только когда ожидание короче переключения контекста</td></tr>
+              <tr><td><code>Interlocked</code></td><td>счётчики, CAS, публикация ссылки</td><td>lock-free, атомарные операции</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Правила, которые спасают от дедлоков</h3>
+        <ul>
+          <li>Не делать внешних вызовов (HTTP, БД, логгер) под lock — только работа с памятью.</li>
+          <li>Не блокировать на <code>Task.Result</code>/<code>Wait()</code>: прямой путь к
+            ThreadPool starvation и дедлоку в ASP.NET Core.</li>
+          <li>Не использовать <code>lock(this)</code> и <code>lock(typeof(X))</code>: объект доступен
+            снаружи, и чужой код может захватить ваш же лок.</li>
+          <li>Нужно несколько локов — фиксируйте порядок захвата и соблюдайте его везде.</li>
+          <li><code>async</code> + <code>lock</code> несовместимы; для асинхронных секций —
+            <code>SemaphoreSlim</code>.</li>
+        </ul>
+
+        <div class="callout callout-interview">
+          <span class="callout-title">Вопрос на собеседовании</span>
+          «Почему <code>ReaderWriterLockSlim</code> не всегда быстрее <code>lock</code>?»
+          Он сам дороже (учёт читателей, состояние), и на коротких секциях накладные расходы
+          превышают выигрыш. Для «много читателей» лучше не блокировка, а неизменяемый снимок.
+        </div>
+
+        <h2 id="s4-3">4.3 Потокобезопасные коллекции и Channel</h2>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Тип</th><th>Гарантии</th><th>Когда использовать</th></tr></thead>
+            <tbody>
+              <tr><td><code>ConcurrentDictionary</code></td><td>потокобезопасные операции, lock-free чтение</td><td>реестры, кэши, «id → состояние»</td></tr>
+              <tr><td><code>ConcurrentQueue</code></td><td>lock-free FIFO</td><td>простая очередь без ожидания</td></tr>
+              <tr><td><code>ConcurrentBag</code></td><td>неупорядоченный набор</td><td>пул объектов</td></tr>
+              <tr><td><code>BlockingCollection</code></td><td>блокирующее чтение, ограничение размера</td><td>синхронный/легаси код</td></tr>
+              <tr><td><code>Channel&lt;T&gt;</code></td><td>async read/write, bounded, backpressure</td><td>наш выбор для проекции</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Почему Channel, а не BlockingCollection</h3>
+        <ul>
+          <li><code>WriteAsync</code>/<code>ReadAllAsync</code> не блокируют поток — в ASP.NET Core
+            это критично (потоки пула общие).</li>
+          <li>Режимы <code>BoundedChannelFullMode</code>: <code>Wait</code> (backpressure),
+            <code>DropOldest</code>, <code>DropNewest</code>, <code>DropWrite</code>. Берём
+            <code>Wait</code>: лучше задержка, чем потеря данных и рост памяти.</li>
+          <li><code>SingleReader = true</code> позволяет реализации оптимизироваться под одного
+            потребителя — ровно наш случай.</li>
+          <li>Завершение: <code>Writer.Complete()</code> даёт читателю дочитать остаток и выйти.</li>
+        </ul>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Backpressure — это фича, а не проблема</span>
+          Если очередь заполнена и писатель ждёт, система честно сообщает: «я не успеваю».
+          Альтернатива — неограниченная очередь, которая через минуту съест память.
+          В главе 12 добавим таймаут на ожидание, в главе 16 — метрики глубины.
+        </div>
+
+        <h2 id="s4-4">4.4 Copy-on-write: неизменяемый снимок + CAS</h2>
+
+        <p>
+          Идея: состояние индекса — <strong>неизменяемый объект</strong>. Запись строит новое
+          состояние и атомарно публикует ссылку. Читатель делает <code>Volatile.Read</code> и
+          работает со снимком; никто его не меняет.
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public sealed class OrderIndex
+{
+    private OrderIndexState _current = OrderIndexState.Empty;
+
+    public void Upsert(OrderSnapshot snapshot)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref _current);
+            var next = current.Upsert(snapshot);
+
+            // Если за время построения снимка кто-то успел опубликовать свой - повторяем.
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _current, next, current), current))
+            {
+                return;
+            }
+        }
+    }
+
+    public IReadOnlyList&lt;OrderSnapshot&gt; ByStatus(OrderStatus status) =&gt;
+        Volatile.Read(ref _current).ByStatus(status);
+}</code></pre>
+        </div>
+
+        <div class="callout callout-interview">
+          <span class="callout-title">Компромисс, который надо назвать вслух</span>
+          Запись дороже: <code>ImmutableDictionary</code> копирует путь в дереве (O(log n) узлов).
+          Под высокой конкуренцией писателей CAS-цикл может крутиться. У нас писатель один
+          (воркер проекции), читателей много — идеальный профиль для copy-on-write.
+          Если бы писателей было много, разумнее был бы <code>ConcurrentDictionary</code>
+          или сегментированный индекс.
+        </div>
+
+        <h3>Снимок вместо живого агрегата</h3>
+        <p>
+          <code>OrderSnapshot</code> — <code>readonly record struct</code> с полями, нужными
+          чтению. Он копируется при публикации, поэтому дальнейшая мутация агрегата не влияет
+          на то, что видят читатели.
+        </p>
+
+        <div class="file-path">src/Zono.Core/Indexing/OrderSnapshot.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public readonly record struct OrderSnapshot(
+    OrderId Id,
+    string CustomerId,
+    OrderStatus Status,
+    string Currency,
+    decimal Total,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    int Version,
+    int LineCount)
+{
+    public static OrderSnapshot From(Order order) =&gt; new(
+        order.Id,
+        order.CustomerId,
+        order.Status,
+        order.Currency,
+        order.Total.Amount,
+        order.CreatedAt,
+        order.UpdatedAt,
+        order.Version,
+        order.Lines.Count);
+}</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Core/Indexing/OrderIndexState.cs (сокращённо)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">internal sealed class OrderIndexState
+{
+    public static readonly OrderIndexState Empty = new(
+        ImmutableDictionary&lt;OrderId, OrderSnapshot&gt;.Empty,
+        ImmutableDictionary&lt;OrderStatus, ImmutableHashSet&lt;OrderId&gt;&gt;.Empty);
+
+    private readonly ImmutableDictionary&lt;OrderId, OrderSnapshot&gt; _byId;
+    private readonly ImmutableDictionary&lt;OrderStatus, ImmutableHashSet&lt;OrderId&gt;&gt; _byStatus;
+
+    public OrderIndexState Upsert(OrderSnapshot snapshot)
+    {
+        var byStatus = _byStatus;
+
+        if (_byId.TryGetValue(snapshot.Id, out var existing) &amp;&amp; existing.Status != snapshot.Status)
+        {
+            byStatus = RemoveFromBucket(byStatus, existing.Status, snapshot.Id);
+        }
+
+        byStatus = AddToBucket(byStatus, snapshot.Status, snapshot.Id);
+        return new OrderIndexState(_byId.SetItem(snapshot.Id, snapshot), byStatus);
+    }
+
+    /// &lt;summary&gt;Возвращает this, если удалять было нечего - вызывающий увидит это по ссылке.&lt;/summary&gt;
+    public OrderIndexState Remove(OrderId orderId)
+    {
+        if (!_byId.TryGetValue(orderId, out var existing))
+        {
+            return this;
+        }
+
+        return new OrderIndexState(
+            _byId.Remove(orderId),
+            RemoveFromBucket(_byStatus, existing.Status, orderId));
+    }
+}</code></pre>
+        </div>
+
+        <h2 id="s4-5">4.5 Очередь проекции и воркер</h2>
+
+        <div class="file-path">src/Zono.Infrastructure/Queues/InMemoryOrderProjectionQueue.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public sealed class InMemoryOrderProjectionQueue : IOrderProjectionQueue
+{
+    public const int DefaultCapacity = 1024;
+
+    private readonly Channel&lt;OrderSnapshot&gt; _channel;
+
+    public InMemoryOrderProjectionQueue(int capacity = DefaultCapacity)
+    {
+        _channel = Channel.CreateBounded&lt;OrderSnapshot&gt;(new BoundedChannelOptions(capacity)
+        {
+            FullMode = BoundedChannelFullMode.Wait,    // backpressure
+            SingleReader = true,                       // один воркер-потребитель
+            SingleWriter = false,                      // пишут разные HTTP-запросы
+            AllowSynchronousContinuations = false,      // не «украсть» поток писателя
+        });
+
+        Capacity = capacity;
+    }
+
+    public int Capacity { get; }
+
+    public int Count =&gt; _channel.Reader.Count;
+
+    public ValueTask EnqueueAsync(OrderSnapshot snapshot, CancellationToken cancellationToken) =&gt;
+        _channel.Writer.WriteAsync(snapshot, cancellationToken);
+
+    public IAsyncEnumerable&lt;OrderSnapshot&gt; ReadAllAsync(CancellationToken cancellationToken) =&gt;
+        _channel.Reader.ReadAllAsync(cancellationToken);
+
+    public bool TryRead(out OrderSnapshot snapshot) =&gt; _channel.Reader.TryRead(out snapshot);
+
+    public bool Complete() =&gt; _channel.Writer.TryComplete();
+}</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Infrastructure/Workers/OrderProjectionWorker.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public sealed class OrderProjectionWorker : BackgroundService
+{
+    private readonly IOrderProjectionQueue _queue;
+    private readonly IOrderReadModel _readModel;
+    private readonly ILogger&lt;OrderProjectionWorker&gt; _logger;
+
+    public OrderProjectionWorker(
+        IOrderProjectionQueue queue,
+        IOrderReadModel readModel,
+        ILogger&lt;OrderProjectionWorker&gt; logger)
+    {
+        _queue = queue;
+        _readModel = readModel;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        _logger.LogInformation("Order projection worker started");
+
+        try
+        {
+            await foreach (var snapshot in _queue.ReadAllAsync(stoppingToken).ConfigureAwait(false))
+            {
+                _readModel.Upsert(snapshot);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            _logger.LogInformation("Order projection worker is stopping");
+        }
+        finally
+        {
+            _logger.LogInformation("Order projection worker stopped");
+        }
+    }
+}</code></pre>
+        </div>
+
+        <div class="callout callout-why">
+          <span class="callout-title">Что изменилось в записи</span>
+          <code>OrderService</code> больше не пишет в проекцию напрямую: он кладёт снимок в очередь.
+          Проекция обновляется воркером в фоне. Появилась <em>eventual consistency</em>: сразу после
+          <code>POST</code> список может быть ещё не обновлён — это нормально и должно быть частью
+          контракта.
+        </div>
+
+        <h3>Что видит клиент</h3>
+        <ul>
+          <li>агрегат по <code>GET /api/orders/{id}</code> читается из репозитория — согласован сразу;</li>
+          <li>списки читаются из проекции — могут отставать на миллисекунды;</li>
+          <li>если бизнесу нужно «сразу видно», клиент после <code>201</code> читает агрегат, а не список.</li>
+        </ul>
+
+        <h2 id="s4-6">4.6 Тесты: конкурентность и backpressure</h2>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Тест</th><th>Что доказывает</th></tr></thead>
+            <tbody>
+              <tr><td><code>Parallel_writers_and_readers_keep_the_index_consistent</code></td><td>4 писателя × 500 и 2 читателя: ни одного исключения, в конце ровно 2000 записей</td></tr>
+              <tr><td><code>Readers_see_only_fully_published_snapshots</code></td><td>снимок публикуется атомарно: поля не «смешиваются» между версиями</td></tr>
+              <tr><td><code>Writer_waits_when_the_queue_is_full</code></td><td>при capacity = 1 вторая запись не завершается до чтения</td></tr>
+              <tr><td><code>Cancellation_releases_a_waiting_writer</code></td><td>отмена снимает ожидание без зависания</td></tr>
+              <tr><td><code>Worker_projects_every_snapshot_and_stops_without_errors</code></td><td>воркер обрабатывает всё и штатно останавливается</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Тест, который научил важному</span>
+          Сначала в стресс-тесте было утверждение «число pending ≥ числа в latest» — и он падал.
+          Причина не в гонке, а в наивном ожидании: два отдельных вызова читают <b>два разных</b>
+          снимка. Инварианты можно проверять только внутри одного снимка. Это ровно то, что нужно
+          объяснять на интервью про lock-free.
+        </div>
+
+        <h2 id="s4-7">4.7 Проверка главы</h2>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">./scripts/check-chapter-04.sh</code></pre>
+        </div>
+
+        <p>
+          Скрипт создаёт три заказа и <b>ждёт</b>, пока проекция догонит: сначала три
+          <code>Pending</code>, затем один <code>Confirmed</code> и два <code>Pending</code>.
+          Так проверяются и асинхронность записи, и отсутствие потери событий.
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-text">== 4/4 eventual consistency scenario
+   projection caught up: 3 pending
+PASS: chapter 4 is green (lock-free reads, bounded queue, async projection)</code></pre>
+        </div>
+
+        <h3>Если полная проверка недоступна</h3>
+        <ul class="checklist">
+          <li><code>dotnet test</code> зелёный, суммарно 73 теста.</li>
+          <li>В <code>InMemoryOrderReadModel</code> нет поля <code>_gate</code> и нет <code>lock</code>.</li>
+          <li>Очередь создаётся с <code>BoundedChannelFullMode.Wait</code> и ненулевой capacity.</li>
+          <li>Тест backpressure: второй <code>EnqueueAsync</code> не завершается, пока не прочитан первый.</li>
+          <li>После 20 созданных заказов диагностика показывает глубину очереди 0.</li>
+        </ul>
+
+        <h2 id="s4-8">4.8 Вопросы для самопроверки</h2>
+
+        <details class="interview">
+          <summary>Чем copy-on-write отличается от «просто lock»?</summary>
+          <p>
+            Lock сериализует читателей и писателей на одной критической секции. Copy-on-write
+            не блокирует никого: читатель работает со снимком, писатель строит новый и атомарно
+            подменяет ссылку. Цена — аллокации на запись и retry при конкуренции писателей.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Почему в индексе теперь <code>OrderSnapshot</code>, а не <code>Order</code>?</summary>
+          <p>
+            Агрегат мутабельный и принадлежит стороне записи. Положив его в «неизменяемый» снимок,
+            мы получили бы ложную неизменяемость: содержимое объекта продолжит меняться.
+            Снимок-значение фиксирует состояние на момент публикации.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Что произойдёт, если воркер упадёт?</summary>
+          <p>
+            В текущей реализации потеряется часть обновлений проекции: очередь в памяти. Это
+            осознанное ограничение главы 4. Глава 15 заменит очередь на outbox в PostgreSQL,
+            откуда события можно переиграть после сбоя.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Почему <code>AllowSynchronousContinuations = false</code>?</summary>
+          <p>
+            Иначе продолжение писателя может выполниться синхронно в потоке читателя и «украсть»
+            его. Для HTTP-запросов это лишняя непредсказуемость. По умолчанию в Channel и так
+            <code>false</code>, но мы фиксируем намерение явно.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Как выбрать capacity очереди?</summary>
+          <p>
+            Из бюджета задержки и скорости дренажа: capacity ≈ скорость записи × допустимое
+            отставание. 1024 при 300 RPS — это ~3 секунды отставания. Дальше подбираем по метрикам
+            глубины и времени ожидания (главы 19 и 21).
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Почему нельзя переиспользовать один снимок для двух последовательных запросов?</summary>
+          <p>
+            Каждый вызов читает текущую ссылку, а между вызовами писатель мог опубликовать новое
+            состояние. Консистентные инварианты проверяем только внутри одного снимка; если нужен
+            согласованный набор запросов — API должен возвращать один снимок.
+          </p>
+        </details>
+
+        <h3>Мост к главе 5</h3>
+        <p>
+          Мы уже используем <code>Volatile.Read</code> и <code>Interlocked.CompareExchange</code>,
+          но пока не объяснили, зачем именно такой порядок операций и что было бы без
+          <code>Volatile</code>. Глава 5 разбирает модель памяти и пишет три lock-free примитива
+          с нуля: счётчик, генератор последовательности и SPSC ring buffer.
+        </p>
+
+        <div class="chapter-nav">
+          <a class="btn btn-outline-secondary" href="03-memory-gc-value-types.html">
+            <i class="bi bi-arrow-left me-1"></i>Глава 3
+          </a>
+          <a class="btn btn-primary" href="05-memory-model-lock-free.html">
+            Глава 5. Модель памяти и lock-free<i class="bi bi-arrow-right ms-1"></i>
+          </a>
+        </div>
+</article>
+    </div>
+  </main>
+
+  <button id="nav-toggle" class="btn btn-primary nav-toggle" type="button" aria-label="Открыть меню">
+    <i class="bi bi-list fs-5"></i>
+  </button>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/json.min.js"></script>
+  <script src="../assets/js/toc.js"></script>
+  <script src="../assets/js/book.js"></script>
+</body>
+</html>

@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="ru" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 3. Память: стек, куча, GC, значимые типы — Zono</title>
+  <meta name="description" content="Стек и куча, поколения GC, LOH, boxing, Span и ArrayPool: переводим горячий путь Zono на значимые типы и доказываем нулевые аллокации тестами.">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css" rel="stylesheet">
+  <link href="../assets/css/book.css" rel="stylesheet">
+</head>
+<body data-chapter="ch03">
+  <aside class="book-sidebar">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <a class="book-brand" href="../index.html">Zono<span>.</span>book</a>
+      <button id="theme-toggle" class="btn btn-sm btn-outline-secondary" type="button" aria-label="Сменить тему">
+        <i id="theme-icon" class="bi bi-moon-stars"></i>
+      </button>
+    </div>
+    <div class="mb-3">
+      <div class="d-flex justify-content-between small text-secondary">
+        <span>Прогресс главы</span><span>3 из 25</span>
+      </div>
+      <div class="progress chapter-progress" role="progressbar" aria-label="Прогресс главы">
+        <div id="chapter-bar" class="progress-bar bg-success" style="width: 8%"></div>
+      </div>
+      <button id="mark-chapter" class="btn btn-sm btn-outline-success w-100 mt-2" type="button"></button>
+    </div>
+    <nav aria-label="Оглавление книги"><ul id="book-nav" class="book-toc"></ul></nav>
+  </aside>
+
+  <main class="book-main">
+    <div class="book-content">
+      <div class="chapter-kicker mb-2">Часть I · Глава 3</div>
+      <h1>Память: стек, куча, GC, значимые типы</h1>
+      <p class="lead">
+        Индекс отвечает быстро, но каждый заказ, позиция и сумма денег — объекты в куче. Разбираемся, где живут данные и сколько стоит аллокация, переводим горячий путь на struct и Span и доказываем результат тестами.
+      </p>
+
+      <div class="row g-3 my-4">
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Цель главы</span>
+            <p class="mb-0 mt-1">Понять, где живут данные и сколько стоит аллокация; перевести
+              горячий путь (деньги, позиции, сводки, форматирование id) на значимые типы и
+              <code>Span</code>, доказав результат тестами на 0 байт.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Что делаем</span>
+            <p class="mb-0 mt-1"><code>Money</code>, <code>OrderLine</code>, <code>OrderSummary</code> →
+              <code>readonly record struct</code>; <code>OrderId.TryParse/TryFormat</code>;
+              <code>SpanWriter</code>, CSV-экспорт через <code>ArrayPool</code>; тесты аллокаций,
+              LOH и боксинга.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Зачем именно сейчас</span>
+            <p class="mb-0 mt-1">Структура данных выбрана (глава 2). Следующий по величине вклад в
+              p99 — стоимость элементов и мусор, который создаёт горячий путь. Конкурентность
+              (глава 4) имеет смысл только на дешёвых объектах: иначе мы оптимизируем не то.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Закрываем из требований</span>
+            <p class="mb-0 mt-1">Стек и куча, GC и поколения, значимые/ссылочные типы, бокеинг,
+              аллокации и их измерение, <code>Span</code> и пулы буферов.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="chapter-inline-toc callout callout-tip">
+        <span class="callout-title">Содержание главы</span>
+        <div id="chapter-toc"></div>
+      </div>
+
+      <article id="chapter-body">
+        <h2 id="s3-1">3.1 Почему память — следующий шаг</h2>
+
+        <p>
+          Посчитаем честно. Заказ из пяти позиций в состоянии после главы 2:
+        </p>
+        <ul>
+          <li>объект <code>Order</code> + <code>List&lt;OrderLine&gt;</code> + внутренний массив;</li>
+          <li>5 объектов <code>OrderLine</code>;</li>
+          <li>5 объектов <code>Money</code> в строках + <code>Money</code> на каждый вызов <code>Total</code> (свойство считает сумму заново);</li>
+          <li>2–3 строки валюты на каждый <code>Money</code> (из-за <code>ToUpperInvariant</code>);</li>
+          <li>DTO и строки при каждом ответе.</li>
+        </ul>
+
+        <p>
+          Это десятки объектов на заказ, которые GC должен пережить и собрать. При 300 RPS записи
+          и 3 000 RPS чтения это миллионы объектов в минуту — избыточное давление на молодое
+          поколение и рост пауз.
+        </p>
+
+        <div class="callout callout-why">
+          <span class="callout-title">Зачем именно сейчас</span>
+          Оптимизировать доступ к коллекции (глава 2) имело смысл, потому что алгоритм был неверным.
+          Теперь алгоритм правильный, и следующий по величине вклад — стоимость одного элемента.
+          И только после этого есть смысл защищать элементы от гонок (глава 4): дешёвые значения
+          копировать и публиковать намного проще, чем тяжёлые объекты.
+        </div>
+
+        <h2 id="s3-2">3.2 Стек, куча и что такое объект</h2>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Где</th><th>Что лежит</th><th>Время жизни</th><th>Цена</th></tr></thead>
+            <tbody>
+              <tr><td>Стек потока</td><td>значимые типы в locals/параметрах, адреса возврата</td><td>до конца вызова метода</td><td>~бесплатно (сдвиг указателя)</td></tr>
+              <tr><td>Куча (GC heap)</td><td>объекты классов, массивы, упакованные struct</td><td>пока есть ссылки</td><td>аллокация + сборка + фрагментация</td></tr>
+              <tr><td>LOH</td><td>объекты ≥ 85 000 байт</td><td>поколение 2</td><td>дорогая сборка, фрагментация</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          Каждый объект в куче = заголовок (sync block + method table pointer, 16 байт на x64)
+          + поля с выравниванием до 8 байт. Массив, кроме того, хранит длину. Для маленьких
+          значений (Guid, decimal, enum, int) упаковка в объект часто дороже самих данных.
+        </p>
+
+        <h3>GC: поколения и почему аллокации «почти бесплатны», но не совсем</h3>
+        <ul>
+          <li><strong>Gen 0</strong> — всё новое; сборка дешёвая, объекты-долгожители повышаются.</li>
+          <li><strong>Gen 1</strong> — буфер между молодыми и старыми; ловит объекты средней жизни.</li>
+          <li><strong>Gen 2</strong> — долгоживущие; сборка дорогая, часто с compact/compact LOH.</li>
+          <li><strong>LOH</strong> — большие объекты; не компактится по умолчанию, фрагментируется.</li>
+          <li><strong>Workstation vs Server GC</strong> — server использует кучу на ядро и параллельную сборку: выше throughput, больше памяти.</li>
+        </ul>
+
+        <p>
+          Главная метрика — <em>allocation rate</em> (байт/сек). Чем больше мусора, тем чаще
+          gen0-сборки и тем выше хвост задержек. Мерим прямо в тесте:
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">var before = GC.GetAllocatedBytesForCurrentThread();
+for (var i = 0; i &lt; 1_000; i++)
+{
+    DoSomething();
+}
+
+var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+Assert.Equal(0, allocated); // ожидание: операция не аллоцирует</code></pre>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Прогрев обязателен</span>
+          Первый вызов может инициализировать внутренние структуры (словари, JIT-заглушки),
+          и вы насчитаете «лишние» 40–176 байт. Поэтому сначала вызываем операцию один раз,
+          потом замеряем. В коде книги это делает хелпер <code>Allocations.Measure</code>.
+        </div>
+
+        <h2 id="s3-3">3.3 struct против class: правила, а не догма</h2>
+
+        <ul>
+          <li><strong>struct</strong>, если: значение маленькое (≤ 16–24 байта), immutable,
+            не имеет идентичности, часто создаётся и коротко живёт.</li>
+          <li><strong>class</strong>, если: есть идентичность и мутабельное состояние (агрегат),
+            размер большой, нужна ссылочная семантика или наследование.</li>
+          <li><code>readonly struct</code> запрещает мутацию и защищает от случайных defensive copy
+            при вызове методов на <code>in</code>-параметрах.</li>
+          <li><code>record struct</code> добавляет value equality, <code>ToString</code> и
+            деконструкцию — идеально для DTO и ключей.</li>
+        </ul>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Struct не бесплатен</span>
+          Большой struct копируется при каждой передаче (по умолчанию — by value), а коллекция
+          из 10 000 struct в <code>List</code> копирует элементы на каждом росте. Правило:
+          маленький, immutable, осознанно.
+        </div>
+
+        <h3>Бокеинг</h3>
+        <p>
+          Упаковка struct в <code>object</code> или интерфейс создаёт объект в куче. Это происходит
+          в том числе при вызове <code>Enum.CompareTo(object)</code> и при работе через
+          non-generic интерфейсы. Поэтому <code>Dictionary&lt;OrderStatus, int&gt;</code> использует
+          <code>EnumEqualityComparer</code> и не бокеит, а вот «удобное» сравнение enum через
+          <code>CompareTo</code> с аргументом-объектом — бокеит.
+        </p>
+
+        <h2 id="s3-4">3.4 Span, Memory и пулы буферов</h2>
+
+        <p>
+          <code>Span&lt;T&gt;</code> — «окно» на уже существующую память: массив, stackalloc или
+          нативную память. Не аллоцирует, не копирует, не может «убежать» в кучу (это
+          <code>ref struct</code>), поэтому компилятор гарантирует безопасность времени жизни.
+        </p>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Инструмент</th><th>Когда</th><th>Плата</th></tr></thead>
+            <tbody>
+              <tr><td><code>Span&lt;char&gt;</code> + <code>TryFormat</code></td><td>форматирование в готовый буфер</td><td>ноль</td></tr>
+              <tr><td><code>stackalloc</code></td><td>маленький буфер (≤ 256–512 байт) внутри метода</td><td>ноль, но стек ограничен</td></tr>
+              <tr><td><code>string.Create</code></td><td>создать строку сразу правильно</td><td>одна аллокация строки</td></tr>
+              <tr><td><code>ArrayPool&lt;T&gt;</code></td><td>большой буфер, переиспользуемый между вызовами</td><td>аренда/возврат, риск забыть вернуть</td></tr>
+              <tr><td><code>Memory&lt;T&gt;</code></td><td>когда Span нельзя (async, поле класса)</td><td>чуть дороже Span</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Правило для ArrayPool</span>
+          Возвращать массив в <code>finally</code> и не хранить ссылку после возврата. Арендованный
+          буфер может быть больше запрошенного — использовать только <code>[0, длина)</code>.
+          Забыли вернуть — пул вырастет и начнёт аллоцировать заново: сложность без выгоды.
+        </div>
+
+        <h2 id="s3-5">3.5 Рефакторинг: деньги и позиции становятся значениями</h2>
+
+        <div class="file-path">src/Zono.Domain/Ordering/Money.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public readonly record struct Money
+{
+    private const string Rub = "RUB";
+    private const string Usd = "USD";
+    private const string Eur = "EUR";
+
+    public Money(decimal amount, string currency)
+    {
+        if (amount &lt; 0m)
+        {
+            throw new DomainException("Money amount cannot be negative.");
+        }
+
+        Amount = amount;
+        Currency = NormalizeCurrency(currency);
+    }
+
+    public decimal Amount { get; }
+
+    public string Currency { get; }
+
+    public static Money Zero(string currency) =&gt; new(0m, currency);
+
+    public Money Add(Money other)
+    {
+        EnsureSameCurrency(other);
+        return new Money(Amount + other.Amount, Currency);
+    }
+
+    public Money Multiply(int factor) =&gt; factor &lt; 0
+        ? throw new DomainException("Money cannot be multiplied by a negative factor.")
+        : new Money(Amount * factor, Currency);
+
+    /// &lt;summary&gt;
+    /// Нормализация без аллокации: возвращаем заранее созданный литерал,
+    /// а не результат ToUpperInvariant() (создавал строку на каждый вызов).
+    /// &lt;/summary&gt;
+    private static string NormalizeCurrency(string currency)
+    {
+        if (string.IsNullOrWhiteSpace(currency))
+        {
+            throw new DomainException("Currency is required.");
+        }
+
+        if (currency.Equals(Rub, StringComparison.OrdinalIgnoreCase)) return Rub;
+        if (currency.Equals(Usd, StringComparison.OrdinalIgnoreCase)) return Usd;
+        if (currency.Equals(Eur, StringComparison.OrdinalIgnoreCase)) return Eur;
+
+        throw new DomainException($"Unsupported currency '{currency}'. Supported: RUB, USD, EUR.");
+    }
+
+    private void EnsureSameCurrency(Money other)
+    {
+        if (!string.Equals(Currency, other.Currency, StringComparison.Ordinal))
+        {
+            throw new DomainException($"Currency mismatch: {Currency} and {other.Currency}.");
+        }
+    }
+}</code></pre>
+        </div>
+
+        <p>
+          Два изменения дают ноль аллокаций на арифметику: тип стал struct, а нормализация валюты
+          перестала создавать строку. Ограничение записано в комментарии: <code>default(Money)</code>
+          невалиден, поэтому деньги создаются только через конструктор.
+        </p>
+
+        <p>
+          <code>OrderLine</code> тоже становится <code>readonly record struct</code>, а
+          <code>Order</code> кэширует сумму в поле <code>_total</code>: чтение <code>Total</code>
+          перестаёт быть O(n) и перестаёт создавать объекты.
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public sealed class Order
+{
+    private readonly List&lt;OrderLine&gt; _lines;
+    private Money _total;
+
+    private Order(/* ... */)
+    {
+        // ...
+        _total = CalculateTotal();
+    }
+
+    /// &lt;summary&gt;
+    /// Сумма заказа. Считается один раз при изменении состава:
+    /// Money теперь struct, поэтому кэш не создаёт объектов, а чтение - O(1).
+    /// &lt;/summary&gt;
+    public Money Total =&gt; _total;
+
+    public void AddLine(OrderLine line, DateTimeOffset now)
+    {
+        // ... проверки статуса и валюты ...
+
+        _lines.Add(line);
+        _total = CalculateTotal();
+        Touch(now);
+    }
+
+    private Money CalculateTotal()
+    {
+        var total = Money.Zero(Currency);
+        foreach (var line in _lines)
+        {
+            total = total.Add(line.Total);
+        }
+
+        return total;
+    }
+}</code></pre>
+        </div>
+
+        <h3>Идентификатор без строк и исключений</h3>
+
+        <div class="file-path">src/Zono.Domain/Ordering/OrderId.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public readonly record struct OrderId(Guid Value)
+{
+    public static OrderId New() =&gt; new(Guid.NewGuid());
+
+    public static OrderId Parse(string value) =&gt;
+        TryParse(value, out var orderId)
+            ? orderId
+            : throw new DomainException($"'{value}' is not a valid order id.");
+
+    /// &lt;summary&gt;Разбор без промежуточной строки и без исключений.&lt;/summary&gt;
+    public static bool TryParse(ReadOnlySpan&lt;char&gt; value, out OrderId orderId)
+    {
+        if (Guid.TryParse(value, out var guid))
+        {
+            orderId = new OrderId(guid);
+            return true;
+        }
+
+        orderId = default;
+        return false;
+    }
+
+    /// &lt;summary&gt;Запись в готовый буфер: 32 символа "N", ноль аллокаций.&lt;/summary&gt;
+    public bool TryFormat(Span&lt;char&gt; destination, out int charsWritten) =&gt;
+        Value.TryFormat(destination, out charsWritten, "N");
+
+    public override string ToString() =&gt; Value.ToString("N");
+}</code></pre>
+        </div>
+
+        <h3>Форматирование CSV без единой аллокации</h3>
+
+        <p>
+          Экспорт для операторов — типичный горячий путь: строк много, формат простой.
+          Пишем собственный <code>ref struct</code>-писатель в <code>Span&lt;char&gt;</code>:
+        </p>
+
+        <div class="file-path">src/Zono.Core/Memory/SpanWriter.cs (фрагмент)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public ref struct SpanWriter
+{
+    private readonly Span&lt;char&gt; _buffer;
+    private int _position;
+
+    public SpanWriter(Span&lt;char&gt; buffer)
+    {
+        _buffer = buffer;
+        _position = 0;
+    }
+
+    public readonly int Written =&gt; _position;
+
+    public readonly ReadOnlySpan&lt;char&gt; AsSpan() =&gt; _buffer[.._position];
+
+    public bool TryWrite(char value)
+    {
+        if (_position &gt;= _buffer.Length)
+        {
+            return false;
+        }
+
+        _buffer[_position++] = value;
+        return true;
+    }
+
+    public bool TryWrite(ReadOnlySpan&lt;char&gt; value)
+    {
+        if (_buffer.Length - _position &lt; value.Length)
+        {
+            return false;
+        }
+
+        value.CopyTo(_buffer[_position..]);
+        _position += value.Length;
+        return true;
+    }
+
+    public bool TryWrite(decimal value, ReadOnlySpan&lt;char&gt; format)
+    {
+        if (!value.TryFormat(_buffer[_position..], out var written, format, CultureInfo.InvariantCulture))
+        {
+            return false;
+        }
+
+        _position += written;
+        return true;
+    }
+
+    /// &lt;summary&gt;ISO 8601 ("O") - формат, не зависящий от культуры.&lt;/summary&gt;
+    public bool TryWrite(DateTimeOffset value)
+    {
+        if (!value.TryFormat(_buffer[_position..], out var written, "O", CultureInfo.InvariantCulture))
+        {
+            return false;
+        }
+
+        _position += written;
+        return true;
+    }
+
+    public bool TryWrite(OrderId value)
+    {
+        if (!value.TryFormat(_buffer[_position..], out var written))
+        {
+            return false;
+        }
+
+        _position += written;
+        return true;
+    }
+}</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Application/Orders/Formatting/OrderSummaryFormatter.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public static class OrderSummaryFormatter
+{
+    /// &lt;summary&gt;Максимальная длина одной строки при текущих форматах (с запасом).&lt;/summary&gt;
+    public const int MaxRowLength = 160;
+
+    public static bool TryFormat(OrderSummary summary, Span&lt;char&gt; destination, out int written)
+    {
+        var writer = new SpanWriter(destination);
+
+        if (!writer.TryWrite(summary.Id)
+            || !writer.TryWrite(',')
+            || !writer.TryWrite(summary.CustomerId)
+            || !writer.TryWrite(',')
+            || !writer.TryWrite(StatusName(summary.Status))
+            || !writer.TryWrite(',')
+            || !writer.TryWrite(summary.Total, "0.00")
+            || !writer.TryWrite(',')
+            || !writer.TryWrite(summary.CreatedAt)
+            || !writer.TryWrite('\n'))
+        {
+            written = 0;
+            return false;
+        }
+
+        written = writer.Written;
+        return true;
+    }
+
+    /// &lt;summary&gt;
+    /// Имя статуса без Enum.ToString() (тот лезет в рефлексию/кэш).
+    /// Строковые литералы лежат в куче один раз - здесь только ссылки.
+    /// &lt;/summary&gt;
+    private static ReadOnlySpan&lt;char&gt; StatusName(OrderStatus status) =&gt; status switch
+    {
+        OrderStatus.Pending =&gt; "Pending",
+        OrderStatus.Confirmed =&gt; "Confirmed",
+        OrderStatus.Paid =&gt; "Paid",
+        OrderStatus.Shipped =&gt; "Shipped",
+        OrderStatus.Delivered =&gt; "Delivered",
+        OrderStatus.Cancelled =&gt; "Cancelled",
+        _ =&gt; "Unknown",
+    };
+}</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Application/Orders/Formatting/OrderSummaryCsvBuilder.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public sealed class OrderSummaryCsvBuilder
+{
+    private const string Header = "id,customer,status,total,createdAt\n";
+
+    public string Build(IReadOnlyList&lt;OrderSummary&gt; items)
+    {
+        var capacity = Math.Max(Header.Length + (items.Count * OrderSummaryFormatter.MaxRowLength), 256);
+        var buffer = ArrayPool&lt;char&gt;.Shared.Rent(capacity);
+
+        try
+        {
+            int written;
+            while (!TryBuild(items, buffer, out written))
+            {
+                // Редкий случай: строка длиннее запаса - удваиваем буфер.
+                ArrayPool&lt;char&gt;.Shared.Return(buffer);
+                capacity *= 2;
+                buffer = ArrayPool&lt;char&gt;.Shared.Rent(capacity);
+            }
+
+            return new string(buffer, 0, written);
+        }
+        finally
+        {
+            ArrayPool&lt;char&gt;.Shared.Return(buffer);
+        }
+    }
+
+    private static bool TryBuild(IReadOnlyList&lt;OrderSummary&gt; items, Span&lt;char&gt; buffer, out int written)
+    {
+        written = 0;
+
+        if (!Header.TryCopyTo(buffer))
+        {
+            return false;
+        }
+
+        written = Header.Length;
+
+        foreach (var item in items)
+        {
+            if (!OrderSummaryFormatter.TryFormat(item, buffer[written..], out var rowWritten))
+            {
+                return false;
+            }
+
+            written += rowWritten;
+        }
+
+        return true;
+    }
+}</code></pre>
+        </div>
+
+        <p>
+          Эндпоинт <code>GET /api/orders/export?limit=100</code> отдаёт <code>text/csv</code>:
+          на 500 строк это одна аллокация результата, а не 500 промежуточных строк.
+        </p>
+
+        <h2 id="s3-6">3.6 Доказательства в тестах</h2>
+
+        <div class="file-path">tests/Zono.Domain.Tests/Allocations.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">internal static class Allocations
+{
+    public static long Measure(Action action)
+    {
+        action(); // прогрев: JIT, статические конструкторы, кэши
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        action();
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+}</code></pre>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Тест</th><th>Утверждение</th></tr></thead>
+            <tbody>
+              <tr><td><code>Money_arithmetic_allocates_nothing</code></td><td>1 000 операций = 0 байт</td></tr>
+              <tr><td><code>Order_id_format_and_parse_allocate_nothing</code></td><td>1 000 форматирований + разборов = 0 байт</td></tr>
+              <tr><td><code>Struct_equality_does_not_box</code></td><td>сравнение Money не бокеит</td></tr>
+              <tr><td><code>Enum_compare_to_object_boxes_the_argument</code></td><td>доказывает, что <code>CompareTo(object)</code> бокеит</td></tr>
+              <tr><td><code>Array_larger_than_85k_lands_in_large_object_heap</code></td><td><code>GC.GetGeneration(byte[100_000]) == 2</code></td></tr>
+              <tr><td><code>Dictionary_lookup_with_enum_and_struct_keys_does_not_box</code></td><td>10 000 поисков = 0 байт</td></tr>
+              <tr><td><code>Try_format_allocates_nothing</code></td><td>1 000 CSV-строк = 0 байт</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Тест поймал мою же ошибку</span>
+          Сначала в тесте было <code>GC.KeepAlive(total)</code>, чтобы «не дать оптимизировать».
+          Он упаковал struct в <code>object</code> — ровно 40 байт лишних аллокаций.
+          Тест на 0 байт поймал это мгновенно: правильный способ — присвоить значение
+          в захваченную переменную.
+        </div>
+
+        <h2 id="s3-7">3.7 Проверка главы</h2>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">./scripts/check-chapter-03.sh</code></pre>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Шаг</th><th>Ожидание</th></tr></thead>
+            <tbody>
+              <tr><td>сборка + тесты</td><td>62 теста, 0 предупреждений</td></tr>
+              <tr><td><code>GET /api/orders/export?limit=2</code></td><td><code>Content-Type: text/csv</code>, 3 строки (заголовок + 2)</td></tr>
+              <tr><td>формат сумм</td><td><code>201.00</code>, <code>10.50</code> — ровно два знака</td></tr>
+              <tr><td>валюта</td><td><code>usd</code> нормализуется в <code>USD</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Ожидаемый финал:</p>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-text">== 4/4 CSV export
+PASS: chapter 3 is green (value types, Span formatting, CSV export)</code></pre>
+        </div>
+
+        <h3>Если полная проверка недоступна</h3>
+        <ul class="checklist">
+          <li><code>Money</code>, <code>OrderLine</code>, <code>OrderSummary</code> — <code>IsValueType == true</code>.</li>
+          <li>У <code>Money</code> нет публичных сеттеров (тест через рефлексию).</li>
+          <li>Арифметика над <code>Money</code> в цикле на 1 000 итераций даёт 0 байт аллокаций.</li>
+          <li><code>TryFormat</code> CSV-строки в <code>stackalloc</code>-буфер даёт 0 байт.</li>
+          <li><code>GC.GetGeneration(new byte[100_000]) == GC.MaxGeneration</code> (LOH).</li>
+          <li>Повторный <code>Verify</code> по коду: нигде в горячем пути нет <code>ToString()</code> и <code>$""</code>.</li>
+        </ul>
+
+        <h2 id="s3-8">3.8 Вопросы для самопроверки</h2>
+
+        <details class="interview">
+          <summary>Чем отличается «аллокация» от «сборки мусора»?</summary>
+          <p>
+            Аллокация — это сдвиг указателя в young generation, очень дешёвая (единицы наносекунд).
+            Дорого обходится объём: чем больше мусора, тем чаще gen0-сборки, тем больше работы
+            и тем выше хвост задержек. Поэтому цель — не «ноль аллокаций всегда», а отсутствие
+            аллокаций в горячем пути.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Почему <code>decimal</code> внутри <code>Money</code> — это 16 байт, и не мешает ли это struct?</summary>
+          <p>
+            <code>decimal</code> — 128-битный значимый тип: 16 байт. Вместе с ссылкой на строку
+            валюты <code>Money</code> — 24 байта (плюс выравнивание). Это приемлемо: мы убрали
+            объект (16+ байт заголовка) и разыменование, а не «стали копировать больше данных,
+            чем раньше». Для больших структур правило другое: передавать по <code>in</code>
+            и не хранить в списках.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Где здесь может возникнуть defensive copy?</summary>
+          <p>
+            Если <code>readonly struct</code> вызвать через интерфейс на поле класса, компилятор
+            может скопировать значение, чтобы гарантировать неизменяемость. Лечится
+            <code>readonly</code>-членами и передачей по <code>in</code>. В нашем коде таких мест
+            нет, но при добавлении интерфейсов (например, <code>IComparable</code>) это первое,
+            что нужно проверить.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Почему <code>OrderSummary</code> стал struct, а <code>OrderDto</code> — нет?</summary>
+          <p>
+            <code>OrderSummary</code> — элемент списка из тысяч элементов, маленький и неизменяемый:
+            массив struct = одна непрерывная аллокация. <code>OrderDto</code> содержит
+            <code>IReadOnlyList</code> и живёт на границе HTTP, где важнее удобство
+            сериализации, а не плотность памяти.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Когда ArrayPool вредит?</summary>
+          <p>
+            Когда буфер арендуют редко и маленький: накладные расходы больше выгоды. Когда
+            забывают возвращать: пул теряет смысл, память растёт. Когда буфер утекает наружу:
+            данные будут перезаписаны другим арендатором. Поэтому pooling — только для
+            повторяющихся больших буферов и всегда с <code>finally</code>.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Что произойдёт, если убрать кэш <code>_total</code>?</summary>
+          <p>
+            Корректность сохранится, но каждое чтение <code>Total</code> станет O(n) и будет
+            создавать промежуточные <code>Money</code>. На списке из 200 заказов по 5 позиций
+            это 1 000 операций вместо 200 — заметно в p99. Кэш обновляется только при изменении
+            состава, поэтому инвалидация тривиальна.
+          </p>
+        </details>
+
+        <h3>Мост к главе 4</h3>
+        <p>
+          Теперь элементы дешёвые и неизменяемые, но индекс по-прежнему под одним глобальным
+          <code>lock</code>: читатели ждут писателя, а <code>Upsert</code> и <code>Latest</code>
+          сериализуются. Глава 4 убирает блокировку из чтения: индекс публикует неизменяемые
+          снимки, а запись в проекцию идёт через ограниченную очередь и воркер.
+        </p>
+
+        <div class="chapter-nav">
+          <a class="btn btn-outline-secondary" href="02-collections-and-complexity.html">
+            <i class="bi bi-arrow-left me-1"></i>Глава 2
+          </a>
+          <a class="btn btn-primary" href="04-concurrency-primitives.html">
+            Глава 4. Примитивы синхронизации<i class="bi bi-arrow-right ms-1"></i>
+          </a>
+        </div>
+</article>
+    </div>
+  </main>
+
+  <button id="nav-toggle" class="btn btn-primary nav-toggle" type="button" aria-label="Открыть меню">
+    <i class="bi bi-list fs-5"></i>
+  </button>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/json.min.js"></script>
+  <script src="../assets/js/toc.js"></script>
+  <script src="../assets/js/book.js"></script>
+</body>
+</html>

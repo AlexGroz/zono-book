@@ -1,0 +1,77 @@
+# Zono — книга-практикум по enterprise .NET
+
+Репозиторий содержит две связанные вещи:
+
+1. **Книгу** — `book/index.html` (Bootstrap, без сборки: открывается в браузере).
+2. **Рабочий код** — сервис заказов `Zono`, который собирается по книге глава за главой.
+
+## Как открыть книгу
+
+```bash
+# вариант 1: просто открыть файл
+xdg-open book/index.html     # macOS: open, Windows: start
+
+# вариант 2: локальный сервер (если браузер ругается на file://)
+python3 -m http.server 8099 --directory book
+# затем http://127.0.0.1:8099
+```
+
+## План книги
+
+`BOOK_PLAN.md` — главный план: части, главы, разделы, статусы. Перед каждой новой главой
+сверяемся с ним. Сейчас готовы главы 1–5 (часть I «Платформа»).
+
+| # | Глава | Статус |
+|---|---|---|
+| 1 | От требований к walking skeleton | ✅ |
+| 2 | Структуры данных и вычислительная сложность | ✅ |
+| 3 | Память: стек, куча, GC, значимые типы | ✅ |
+| 4 | Примитивы синхронизации и потокобезопасные коллекции | ✅ |
+| 5 | Модель памяти и lock-free | ✅ |
+| 6–25 | DDD, PostgreSQL/Dapper, CQRS/MediatR, Polly, Kafka, архитектура, интервью | ⏳ план |
+
+## Структура
+
+```
+src/
+  Zono.Domain          — агрегаты, value objects, инварианты
+  Zono.Core            — индексы, Span-утилиты, конкурентность, счётчики
+  Zono.Application     — use cases, порты, DTO, форматирование
+  Zono.Infrastructure  — in-memory адаптеры, Channel-очередь, воркеры
+  Zono.Api             — minimal API, ProblemDetails, диагностика
+  Zono.Benchmarks      — BenchmarkDotNet
+tests/                 — Domain / Core / Application / Infrastructure
+book/                  — HTML-книга (index + 5 глав + assets)
+scripts/               — проверки глав, HTML и ссылок
+```
+
+## Быстрый старт
+
+```bash
+dotnet build -warnaserror
+dotnet test
+
+./scripts/check-chapter-01.sh
+./scripts/check-chapter-02.sh
+./scripts/check-chapter-03.sh
+./scripts/check-chapter-04.sh
+./scripts/check-chapter-05.sh
+
+python3 scripts/check-html.py    # структура HTML книги
+python3 scripts/check-links.py   # локальные ссылки и оглавление
+```
+
+Каждый скрипт `check-chapter-NN.sh` делает одно и то же: сборка без предупреждений,
+все тесты и живой HTTP-сценарий через `curl` на свободном порту.
+
+## Что уже умеет сервис
+
+`GET /health`, `POST /api/orders`, `GET /api/orders/{id}`, `POST /api/orders/{id}/confirm`,
+`POST /api/orders/{id}/cancel`, `GET /api/orders?status=&limit=`, `GET /api/orders/latest`,
+`GET /api/orders/export` (CSV), `GET /internal/diagnostics` (счётчики, очередь, аудит-буфер).
+
+## Требования
+
+- .NET SDK 8.0.x
+- bash + curl + python3 (для скриптов проверки)
+- Docker/PostgreSQL понадобятся с главы 7
