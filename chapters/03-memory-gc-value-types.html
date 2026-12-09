@@ -605,6 +605,27 @@ Assert.Equal(0, allocated); // ожидание: операция не алло�
           на 500 строк это одна аллокация результата, а не 500 промежуточных строк.
         </p>
 
+        <div class="code-label code-label-run">Выполните сейчас · после раздела 3.5 «Рефакторинг и форматирование»</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">
+# git add — подготовить рефакторинг типов
+#   src/Zono.Domain — каталог домена
+git add src/Zono.Domain
+
+# git commit -m — рефакторинг отдельным коммитом (поведение не менялось)
+#   -m (--message) — сообщение коммита
+git commit -m "refactor(ch03): make money and order line readonly structs"
+
+# git add — подготовить форматирование CSV
+#   src/Zono.Core src/Zono.Application — ядро и сценарии
+git add src/Zono.Core src/Zono.Application
+
+# git commit -m — оптимизация отдельным коммитом
+#   -m (--message) — сообщение коммита
+git commit -m "perf(ch03): format csv rows without allocations"
+</code></pre>
+        </div>
+
         <h2 id="s3-6">3.6 Доказательства в тестах</h2>
 
         <details class="solution">
@@ -753,20 +774,32 @@ PASS: chapter 3 is green (value types, Span formatting, CSV export)</code></pre>
             <code>test(ch03): assert zero allocations on hot paths</code>, затем <code>git push</code>.</li>
         </ol>
 
-        <div class="code-wrap">
+              <div class="code-label code-label-run">Выполните сейчас · финал главы (после зелёной проверки)</div>
+<div class="code-wrap">
           <pre class="code"><code class="language-bash">
-# git diff --stat — сводка изменений: какие файлы затронуты и насколько
+# git add — подготовить тесты аллокаций
+#   tests — каталог тестов
+git add tests
+
+# git commit -m — доказательства отдельным коммитом
+#   -m (--message) — сообщение коммита
+git commit -m "test(ch03): assert zero allocations on hot paths"
+
+# git push — отправить ветку на сервер
+#   (без аргументов — в upstream)
+git push
+
+# git diff --stat — сводка изменений в рабочем дереве
 #   --stat — «файл | число изменённых строк» вместо построчного diff
-#   (без аргументов — рабочее дерево против индекса)
 git diff --stat
 
-# git commit -m — зафиксировать подготовленные изменения
-#   -m — сообщение; тип refactor, потому что поведение не меняется
-git commit -m "refactor(ch03): make money and order line readonly structs"
-
-# git diff — сравнить свой файл с эталоном
+# git diff solution -- <файл> — сверить форматтер с эталоном
 #   solution — ветка-эталон; -- — разделитель; далее путь к файлу
 git diff solution -- src/Zono.Application/Orders/Formatting/OrderSummaryFormatter.cs
+
+# git log --oneline -5 — пять последних коммитов
+#   --oneline — короткий формат; -5 — ограничить пятью
+git log --oneline -5
 </code></pre>
         </div>
 

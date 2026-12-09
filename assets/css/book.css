@@ -352,7 +352,44 @@ details.interview[open] summary {
   margin-bottom: .5rem;
 }
 
+/* ---------- метки перед блоками кода ---------- */
+.code-label {
+  display: inline-block;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  padding: .22rem .6rem;
+  border-radius: .35rem;
+  margin: 1.1rem 0 -.35rem;
+}
+
+.code-label-run {
+  background: #e7f1ff;
+  color: #0a58ca;
+  border: 1px solid #b6d4fe;
+}
+
+.code-label-ref {
+  background: var(--bs-tertiary-bg);
+  color: var(--bs-secondary-color);
+  border: 1px solid var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .code-label-run {
+  background: rgba(13, 110, 253, .18);
+  color: #9ec5fe;
+  border-color: rgba(13, 110, 253, .45);
+}
+
+@media print {
+  .code-label {
+    break-after: avoid;
+  }
+}
+
 /* ---------- спойлеры с эталонным кодом ---------- */
+
 details.solution {
   border: 1px solid var(--bs-border-color);
   border-left: .28rem solid #6f42c1;

@@ -503,6 +503,27 @@ public readonly record struct MetricsSnapshot(long Indexed, long Dropped, long F
 }));</code></pre>
         </div>
 
+        <div class="code-label code-label-run">Выполните сейчас · после раздела 5.5 «Интеграция и диагностика»</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">
+# git add — подготовить примитивы
+#   src/Zono.Core — каталог ядра
+git add src/Zono.Core
+
+# git commit -m — примитивы отдельно от интеграции
+#   -m (--message) — сообщение коммита
+git commit -m "feat(ch05): add lock-free counters and spsc ring buffer"
+
+# git add — подготовить интеграцию аудита и диагностику
+#   src/Zono.Infrastructure src/Zono.Api — адаптеры и API
+git add src/Zono.Infrastructure src/Zono.Api
+
+# git commit -m — интеграция отдельным коммитом
+#   -m (--message) — сообщение коммита
+git commit -m "feat(ch05): wire audit pipeline and diagnostics endpoint"
+</code></pre>
+        </div>
+
         <h2 id="s5-6">5.6 Тесты: корректность важнее скорости</h2>
 
         <div class="table-responsive">
@@ -622,30 +643,35 @@ PASS: chapter 5 is green (lock-free counters, SPSC audit pipeline, diagnostics)<
             <code>git push origin v0.1-part1</code>.</li>
         </ol>
 
-        <div class="code-wrap">
+              <div class="code-label code-label-run">Выполните сейчас · финал главы (после зелёной проверки)</div>
+<div class="code-wrap">
           <pre class="code"><code class="language-bash">
-# git log --oneline --graph -20 — история последних 20 коммитов с графом
-#   --oneline — компактный формат
-#   --graph — ASCII-граф веток и слияний
-#   -20 — ограничить двадцатью коммитами
-git log --oneline --graph -20
+# git add — подготовить тесты примитивов
+#   tests — каталог тестов
+git add tests
 
-# git tag -a — создать аннотированный тег (объект с автором, датой и сообщением)
-#   -a (--annotate) — аннотированный тег; лёгкий создаётся без -a и без -m
+# git commit -m — тесты отдельным коммитом
+#   -m (--message) — сообщение коммита
+git commit -m "test(ch05): verify spsc delivers everything in order"
+
+# git push — отправить ветку на сервер
+#   (без аргументов — в upstream)
+git push
+
+# git tag -a — аннотированный тег на завершение части
+#   -a (--annotate) — аннотированный тег (лёгкий создаётся без -a и -m)
 #   v0.1-part1 — имя тега
 #   -m — сообщение тега (для аннотированного обязательно)
 git tag -a v0.1-part1 -m "Part I complete: platform core"
 
-# git push origin v0.1-part1 — отправить тег на сервер
+# git push origin v0.1-part1 — отправить тег отдельно
 #   origin — имя удалённого репозитория
-#   v0.1-part1 — имя тега; теги не уходят обычным git push, их пушат явно
+#   v0.1-part1 — имя тега (теги не уходят обычным git push)
 git push origin v0.1-part1
 
-# git diff --stat solution -- src — сводка отличий вашего кода от эталона
-#   --stat — только файлы и объём изменений
-#   solution — ветка-эталон
-#   -- src — ограничить сравнение каталогом src
-git diff --stat solution -- src
+# git log --oneline --graph -20 — история части I
+#   --oneline — компактный формат; --graph — граф веток; -20 — ограничение
+git log --oneline --graph -20
 </code></pre>
         </div>
 

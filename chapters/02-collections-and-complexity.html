@@ -592,6 +592,19 @@ orders.MapGet("/latest", async (
           <code>/latest</code> обычно означают, что литерал объявлен как параметр.
         </p>
 
+        <div class="code-label code-label-run">Выполните сейчас · после раздела 2.5 «Индекс и читающая модель»</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">
+# git add — подготовить индекс и его тесты
+#   src/Zono.Core — каталог ядра; tests/Zono.Core.Tests — тесты ядра
+git add src/Zono.Core tests/Zono.Core.Tests
+
+# git commit -m — зафиксировать индекс отдельным коммитом
+#   -m (--message) — сообщение коммита
+git commit -m "feat(ch02): add order index with status buckets and top-n"
+</code></pre>
+        </div>
+
         <h2 id="s2-6">2.6 Что проверяем</h2>
 
         <div class="table-responsive">
@@ -706,27 +719,30 @@ PASS: chapter 2 is green (index, read model, list endpoints)</code></pre>
           самостоятельный результат, его видно в истории.
         </p>
 
-        <div class="code-wrap">
+              <div class="code-label code-label-run">Выполните сейчас · финал главы (после зелёной проверки)</div>
+<div class="code-wrap">
           <pre class="code"><code class="language-bash">
-# git add — подготовить конкретный файл к коммиту
-#   src/Zono.Core/Indexing/OrderIndex.cs — путь к файлу
-git add src/Zono.Core/Indexing/OrderIndex.cs
+# git add — подготовить проекцию, эндпоинты и тесты
+#   src/Zono.Infrastructure — адаптеры; src/Zono.Api — API; tests — тесты
+git add src/Zono.Infrastructure src/Zono.Api tests
 
-# git commit -m — создать коммит из того, что уже в индексе
-#   -m — сообщение коммита строкой
-git commit -m "feat(ch02): add order index with status buckets and top-n"
+# git commit -m — зафиксировать читающую модель и API
+#   -m (--message) — сообщение коммита
+git commit -m "feat(ch02): serve order lists from the read model"
 
-# git diff — сравнить свою реализацию с эталоном
-#   solution — ветка-эталон
-#   -- — разделитель, дальше путь
-#   src/Zono.Core/Indexing/OrderIndex.cs — конкретный файл
-git diff solution -- src/Zono.Core/Indexing/OrderIndex.cs
+# git push — отправить ветку на сервер
+#   (без аргументов — в upstream)
+git push
 
-# git log --oneline --graph -10 — последние 10 коммитов с графом ветвления
-#   --oneline — компактный формат (sha + заголовок)
-#   --graph — рисовать ASCII-граф веток и слияний
-#   -10 — ограничить вывод десятью коммитами
+# git log --oneline --graph -10 — последние 10 коммитов с графом
+#   --oneline — компактный формат
+#   --graph — ASCII-граф веток и слияний
+#   -10 — ограничить десятью коммитами
 git log --oneline --graph -10
+
+# git diff solution -- src/Zono.Core/Indexing/OrderIndex.cs — сверить индекс с эталоном
+#   solution — ветка-эталон; -- — разделитель; далее путь к файлу
+git diff solution -- src/Zono.Core/Indexing/OrderIndex.cs
 </code></pre>
         </div>
 

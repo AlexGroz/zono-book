@@ -422,6 +422,27 @@
           <li>если бизнесу нужно «сразу видно», клиент после <code>201</code> читает агрегат, а не список.</li>
         </ul>
 
+        <div class="code-label code-label-run">Выполните сейчас · после раздела 4.5 «Снимки, очередь, воркер»</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">
+# git add — подготовить снимки и copy-on-write индекс
+#   src/Zono.Core — каталог ядра
+git add src/Zono.Core
+
+# git commit -m — зафиксировать модель конкурентности
+#   -m (--message) — сообщение коммита
+git commit -m "feat(ch04): publish immutable index snapshots"
+
+# git add — подготовить очередь и воркер
+#   src/Zono.Infrastructure — каталог адаптеров
+git add src/Zono.Infrastructure
+
+# git commit -m — асинхронная проекция отдельным коммитом
+#   -m (--message) — сообщение коммита
+git commit -m "feat(ch04): project orders through a bounded channel"
+</code></pre>
+        </div>
+
         <h2 id="s4-6">4.6 Тесты: конкурентность и backpressure</h2>
 
         <div class="table-responsive">
@@ -536,19 +557,32 @@ PASS: chapter 4 is green (lock-free reads, bounded queue, async projection)</cod
             <code>test(ch04): stress readers and writers of the index</code>, затем <code>git push</code>.</li>
         </ol>
 
-        <div class="code-wrap">
+              <div class="code-label code-label-run">Выполните сейчас · финал главы (после зелёной проверки)</div>
+<div class="code-wrap">
           <pre class="code"><code class="language-bash">
-# git show — показать объект (по умолчанию — коммит)
-#   --stat — только список файлов и объём изменений
+# git add — подготовить тесты конкурентности
+#   tests — каталог тестов
+git add tests
+
+# git commit -m — стресс-тесты отдельным коммитом
+#   -m (--message) — сообщение коммита
+git commit -m "test(ch04): stress readers and writers of the index"
+
+# git push — отправить ветку на сервер
+#   (без аргументов — в upstream)
+git push
+
+# git show --stat HEAD — состав последнего коммита
+#   --stat — файлы и объём изменений
 #   HEAD — последний коммит текущей ветки
 git show --stat HEAD
 
-# git diff — сравнить свой файл с эталоном
+# git diff solution -- <файл> — сверить очередь с эталоном
 #   solution — ветка-эталон; -- — разделитель; далее путь к файлу
 git diff solution -- src/Zono.Infrastructure/Queues/InMemoryOrderProjectionQueue.cs
 
-# git log --oneline -5 — пять последних коммитов в компактном виде
-#   --oneline — короткий sha + заголовок; -5 — ограничение количества
+# git log --oneline -5 — пять последних коммитов
+#   --oneline — короткий формат; -5 — ограничить пятью
 git log --oneline -5
 </code></pre>
         </div>
