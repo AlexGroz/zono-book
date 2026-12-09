@@ -283,6 +283,15 @@ dotnet test
 dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080</code></pre>
       </div>
 
+      <div class="callout callout-warn">
+        <span class="callout-title">Репозиторий — это скелет, а не готовый код</span>
+        Ветка <code>main</code>: проект собирается, но реализация (домен, ядро, сценарии, адаптеры)
+        стоит на заглушках <code>NotImplementedException</code> с номером главы — их и пишете вы.
+        Ветка <code>solution</code> — эталон с полной реализацией и 84 зелёными тестами:
+        <code>git diff solution -- путь/к/файлу.cs</code> покажет разницу.
+        Список того, что осталось: <code>./scripts/list-todo.sh</code>.
+      </div>
+
       <p>Что уже умеет сервис после пяти глав:</p>
 
       <div class="table-responsive">
