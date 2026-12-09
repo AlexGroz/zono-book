@@ -407,19 +407,17 @@
         <div class="code-wrap">
           <pre class="code"><code class="language-bash">dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080</code></pre>
         </div>
-        <p>В консоли должны появиться строки воркеров:</p>
+        <p>В консоли должны появиться строки воркеров (Serilog, шаблон из <code>appsettings.json</code>):</p>
         <div class="code-wrap">
-          <pre class="code"><code class="language-text">info: Microsoft.Hosting.Lifetime[14]
-      Now listening on: http://127.0.0.1:5080
-info: Zono.Infrastructure.Workers.OrderProjectionWorker[0]
-      Order projection worker started
-info: Zono.Infrastructure.Workers.AuditFlushWorker[0]
-      Audit flush worker started</code></pre>
+          <pre class="code"><code class="language-text">[11:52:18 INF] Zono.Infrastructure.Workers.OrderProjectionWorker: Order projection worker started
+[11:52:18 INF] Zono.Infrastructure.Workers.AuditFlushWorker: Audit flush worker started
+[11:52:18 INF] Microsoft.Hosting.Lifetime: Now listening on: http://127.0.0.1:5080
+[11:53:15 INF] Serilog.AspNetCore.RequestLoggingMiddleware: HTTP POST /api/orders responded 201 in 49.3 ms</code></pre>
         </div>
         <p>
           По <code>Ctrl+C</code> — <code>worker is stopping</code> и <code>worker stopped</code>.
           Если воркер не стартовал, значит <code>AddHostedService</code> не зарегистрирован
-          или упал в <code>ExecuteAsync</code> (ищите <code>fail:</code>).
+          или упал в <code>ExecuteAsync</code> (ищите уровень <code>ERR</code> и стектрейс).
         </p>
 
         <h3>Руками: отладчик</h3>
