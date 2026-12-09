@@ -84,6 +84,22 @@
         с номером главы), полная реализация — в ветке <code>solution</code>.
       </div>
 
+      <div class="callout callout-tip">
+        <span class="callout-title">Где писать код: выберите один из двух режимов</span>
+        <ul class="mb-0 mt-1">
+          <li><strong>Поверх скелета.</strong> Файлы уже созданы, в методах — заглушки
+            <code>throw new NotImplementedException("Глава N: ...")</code>. Вы открываете существующий
+            файл и заменяете тело метода. Новый файл с тем же типом в том же проекте создавать нельзя:
+            компилятор выдаст <code>CS0101</code> («namespace already contains a definition»).
+            Файлы, которых в скелете нет (например, <code>OrderMapper.cs</code>), создаёте сами
+            по пути из спойлера.</li>
+          <li><strong>С нуля в отдельной папке.</strong> Проект создаёте командами раздела 1.5, все файлы
+            пишете сами; тесты копируете из репозитория книги (раздел 1.5, «Если пишете с нуля») и
+            запускаете <code>dotnet test</code> — он проверяет именно ваш код. Такую папку держите
+            <strong>вне</strong> репозитория-скелета, иначе в одной сборке окажутся два одинаковых типа.</li>
+        </ul>
+      </div>
+
       <div class="callout callout-goal">
         <span class="callout-title">Задание главы (пишете сами)</span>
         <ul class="mb-2">
@@ -254,6 +270,31 @@
           nullable, предупреждения как ошибки, централизованные версии пакетов, стиль кода.
         </p>
 
+        <div class="callout callout-tip">
+          <span class="callout-title">Что делать с кодом ниже: правило для всей главы</span>
+          <ul class="mb-0 mt-1">
+            <li>Блок с подписью <code>file-path</code> — это <strong>файл, который создаёте вы</strong>.
+              Путь указан от корня решения: создайте файл по этому пути и вставьте код
+              (или напишите свой — сверяйтесь со спойлером «Решение · файл»).</li>
+            <li>Блок с меткой «Выполните сейчас» — это <strong>команды терминала</strong>, их нужно выполнить.</li>
+            <li>Копировать можно только <em>содержимое</em> блока; сам файл сначала нужно создать.</li>
+            <li><code>dotnet new</code> создаёт лишь <code>.csproj</code>, <code>.sln</code> и заготовки
+              классов/тестов. <code>global.json</code>, <code>Directory.Build.props</code>,
+              <code>Directory.Packages.props</code>, <code>.editorconfig</code> и <code>.gitignore</code>
+              он не генерирует — это ручные файлы.</li>
+            <li>Порядок важен: сначала конфигурация из этого раздела, потом <code>dotnet new</code>.
+              Иначе проекты создадутся без <code>TreatWarningsAsErrors</code> и без
+              централизованных версий пакетов.</li>
+          </ul>
+        </div>
+
+        <p class="mb-2">
+          <strong><code>global.json</code> — создать вручную или шаблоном.</strong> Создайте файл в корне
+          решения, рядом с будущим <code>Zono.sln</code>, и вставьте код. Эквивалент генерирует шаблон:
+          <code>dotnet new globaljson --sdk-version 8.0.100 --roll-forward latestFeature</code>
+          (порядок полей в файле будет другим — на смысл это не влияет).
+        </p>
+
         <div class="file-path">global.json</div>
         <div class="code-wrap">
           <pre class="code"><code class="language-json">{
@@ -263,6 +304,13 @@
   }
 }</code></pre>
         </div>
+
+        <p class="mb-2">
+          <strong><code>Directory.Build.props</code> — только вручную.</strong> Шаблона в <code>dotnet new</code>
+          нет: создайте файл в корне рядом с <code>global.json</code> и вставьте код. MSBuild находит его
+          по имени и применяет ко всем проектам ниже по дереву — подключать в <code>.csproj</code>
+          ничего не нужно.
+        </p>
 
         <div class="file-path">Directory.Build.props</div>
         <div class="code-wrap">
@@ -279,6 +327,14 @@
   &lt;/PropertyGroup&gt;
 &lt;/Project&gt;</code></pre>
         </div>
+
+        <p class="mb-2">
+          <strong><code>Directory.Packages.props</code> — тоже вручную, в корень.</strong>
+          После этого версии пакетов живут только здесь: в <code>.csproj</code> пишем
+          <code>&lt;PackageReference Include="xunit" /&gt;</code> без атрибута <code>Version</code>.
+          Если оставить <code>Version</code>, restore упадёт с <code>NU1008</code> — так будет, например,
+          после <code>dotnet new xunit</code>, который подставляет версии в шаблон.
+        </p>
 
         <div class="file-path">Directory.Packages.props</div>
         <div class="code-wrap">
@@ -305,6 +361,15 @@
           к теме главы 3.
         </p>
 
+        <p>
+          <code>.editorconfig</code> тоже создаётся вручную: <code>dotnet new editorconfig</code> даёт
+          шаблон примерно на 360 строк общих правил — проще взять короткий файл с правилами,
+          перечисленными выше (готовый вариант лежит в репозитории книги). <code>.gitignore</code>
+          создаётся в блоке «Создание решения» ниже — шаблон <code>dotnet new gitignore</code> плюс
+          дописанные артефакты нашего решения; сделать это нужно <strong>до</strong> первого
+          <code>restore</code>, иначе <code>bin/</code> и <code>obj/</code> попадут в <code>git status</code>.
+        </p>
+
         <h3>Создание решения</h3>
               <div class="code-label code-label-run">Выполните сейчас · шаг 1.5 «Инструменты» (git init)</div>
 <div class="code-wrap">
@@ -315,6 +380,22 @@ mkdir zono &amp;&amp; cd zono
 #   (без аргументов; появится скрытый каталог .git с историей)
 git init
 
+# .gitignore — создать до первого restore: иначе bin/ и obj/ попадут в git status
+#   dotnet new gitignore — шаблон .NET: общие каталоги сборки и IDE
+dotnet new gitignore
+
+# printf ... >> .gitignore — дописать артефакты, которых в шаблоне нет
+#   >> — дописать в конец файла, не перезаписывая существующие правила
+printf 'bin/\nobj/\nTestResults/\ncoverage*.xml\ncoverage*.json\nBenchmarkDotNet.Artifacts/\n' >> .gitignore
+
+# git check-ignore -v — проверить, что правило работает
+#   -v (--verbose) — показать файл .gitignore и строку с совпавшим правилом
+#   путь может ещё не существовать: проверяется совпадение с шаблонами
+git check-ignore -v src/Zono.Domain/obj/project.assets.json
+
+# dotnet new &lt;шаблон&gt; -o &lt;каталог&gt; — создать проект по шаблону
+#   sln — файл решения; classlib — библиотека классов; console — консольное приложение;
+#   web — ASP.NET Core minimal API (шаблон создаёт Program.cs с примером hello world)
 dotnet new sln -n Zono
 dotnet new classlib -o src/Zono.Domain
 dotnet new classlib -o src/Zono.Core
@@ -323,15 +404,143 @@ dotnet new classlib -o src/Zono.Infrastructure
 dotnet new web      -o src/Zono.Api
 dotnet new console  -o src/Zono.Benchmarks
 
-# тестовые проекты: xunit-шаблон, затем вручную убираем Version= у PackageReference
-# (централизованные версии не разрешают атрибут Version)
-dotnet new xunit -o tests/Zono.Domain.Tests
-dotnet new xunit -o tests/Zono.Core.Tests
-dotnet new xunit -o tests/Zono.Application.Tests
-dotnet new xunit -o tests/Zono.Infrastructure.Tests
+# Шаблоны оставляют заготовки: Class1.cs в библиотеках, Program.cs в консоли и API.
+# Ничего не создавайте «рядом»: заготовки заменяются кодом из разделов 1.6–1.9,
+# лишние Class1.cs удаляются.
 
+# тестовые проекты: xunit-шаблон с --no-restore
+#   --no-restore — не запускать restore при создании: шаблон подставит Version= у PackageReference,
+#   а централизованные версии (Directory.Packages.props) атрибут Version запрещают (NU1008)
+dotnet new xunit -o tests/Zono.Domain.Tests --no-restore
+dotnet new xunit -o tests/Zono.Core.Tests --no-restore
+dotnet new xunit -o tests/Zono.Application.Tests --no-restore
+dotnet new xunit -o tests/Zono.Infrastructure.Tests --no-restore
+
+# дальше вручную в каждом tests/*/*.csproj:
+#   1) уберите Version="..." у четырёх PackageReference;
+#   2) удалите UnitTest1.cs — вместо него появятся тесты из раздела 1.10.
+
+# dotnet sln add — добавить проекты в решение
+#   src/**/*.csproj и tests/**/*.csproj — маски: все csproj в этих каталогах
 dotnet sln add src/**/*.csproj tests/**/*.csproj
+
+# dotnet restore — восстановить пакеты; dotnet build — собрать решение
+dotnet restore
 dotnet build -warnaserror
+</code></pre>
+        </div>
+
+        <h3>Первый коммит: каркас</h3>
+
+        <p>
+          Как только <code>dotnet build -warnaserror</code> зелёный, зафиксируйте каркас отдельным
+          коммитом: дальше каждая правка кода видна на его фоне, а к «пустому» состоянию можно
+          откатиться одной командой.
+        </p>
+
+        <div class="code-label code-label-run">Выполните сейчас · шаг 1.5 «Инструменты» (первый коммит)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">
+# git status — что появилось в рабочем дереве
+#   (без аргументов; в списке не должно быть bin/ и obj/ — их закрывает .gitignore)
+git status
+
+# git add . — подготовить весь каталог к коммиту
+#   . — текущий каталог; файлы из .gitignore не добавляются
+git add .
+
+# git status — проверить, что именно уйдёт в коммит
+#   (в «Changes to be committed» только конфиги, .gitignore, .sln и csproj)
+git status
+
+# git commit -m — зафиксировать каркас
+#   -m (--message) — сообщение коммита строкой
+git commit -m "chore(ch01): bootstrap solution and build configuration"
+
+# git log --oneline -1 — убедиться, что коммит на месте
+#   --oneline — короткий sha и заголовок
+#   -1 — только последний коммит
+git log --oneline -1
+</code></pre>
+        </div>
+
+        <div class="callout callout-tip">
+          <span class="callout-title">Почему <code>chore</code>, а не <code>feat</code></span>
+          Conventional Commits: <code>chore</code> — инфраструктура без изменения поведения,
+          <code>feat</code>/<code>test</code>/<code>docs</code> — код, тесты и текст. Первый коммит
+          главы — всегда каркас, поэтому в истории он не смешивается с доменом.
+        </div>
+
+        <h3>Если пишете с нуля: откуда взять тесты</h3>
+
+        <p>
+          Тесты — часть задания, но начинать с чистого листа не обязательно: набор тестов из
+          репозитория книги можно скопировать в свой проект. Это спецификация главы, а не подсказка
+          с реализацией: тесты не содержат кода ваших классов.
+        </p>
+
+        <div class="code-label code-label-run">Выполните сейчас · шаг 1.5 «Если пишете с нуля» (тесты из репозитория)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">
+# git clone — скачать репозиторий в указанный каталог
+#   --depth 1 — только последний коммит (быстрее и без полной истории)
+#   --branch main — взять ветку-скелет
+git clone --depth 1 --branch main https://github.com/AlexGroz/zono-book.git /tmp/zono-book
+
+# rsync — скопировать каталог с исключениями
+#   -a — архивный режим: сохранить структуру, права и время файлов
+#   --exclude bin --exclude obj — не тащить скомпилированные каталоги
+#   (если rsync нет: cp -r /tmp/zono-book/tests ./tests &amp;&amp; rm -rf tests/*/bin tests/*/obj)
+rsync -a --exclude bin --exclude obj /tmp/zono-book/tests/ ./tests/
+
+# dotnet sln add — добавить тестовые проекты в решение
+#   tests/**/*.csproj — маска: все csproj в каталоге tests
+dotnet sln add tests/**/*.csproj
+
+# dotnet test — прогнать тесты
+dotnet test
+</code></pre>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Без чего скопированные тесты не соберутся</span>
+          <ul class="mb-0 mt-1">
+            <li>Имена проектов и путь <code>tests/&lt;Проект&gt;.Tests</code> должны совпадать с книгой:
+              в <code>.csproj</code> жёстко прописано
+              <code>..\..\src\Zono.Domain\Zono.Domain.csproj</code> — ваш проект должен лежать там же.</li>
+            <li>Внутренние типы (главы 2–5) видны тестам только при
+              <code>&lt;InternalsVisibleTo Include="Zono.Core.Tests" /&gt;</code> в вашем
+              <code>src/Zono.Core/Zono.Core.csproj</code> — и так для каждого проекта с тестами.</li>
+            <li>Пока в <code>src/</code> нет нужных типов, <code>dotnet build</code> падает с
+              <code>CS0234</code>/<code>CS0246</code> («namespace/type does not exist») — это нормально:
+              ошибки компиляции и есть список задач главы.</li>
+          </ul>
+        </div>
+
+        <p>
+          Скопированные тесты коммитьте сразу. Они пока красные (<code>CS0234</code>/<code>CS0246</code>) —
+          это нормально: коммит фиксирует спецификацию, которую вы будете закрывать кодом.
+        </p>
+
+        <div class="code-label code-label-run">Выполните сейчас · шаг 1.5 (коммит импортированных тестов)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">
+# git add tests — подготовить тестовые проекты к коммиту
+#   tests — каталог с тестами; bin/ и obj/ отфильтрует .gitignore
+git add tests
+
+# git status — проверить, что в индексе только .cs и .csproj
+#   (без аргументов; список подготовленных файлов)
+git status
+
+# git commit -m — зафиксировать импорт тестов
+#   -m (--message) — сообщение коммита строкой
+git commit -m "test(ch01): import chapter test projects"
+
+# git log --oneline -3 — каркас и тесты должны быть разными коммитами
+#   --oneline — короткий sha и заголовок
+#   -3 — три последних коммита
+git log --oneline -3
 </code></pre>
         </div>
 
@@ -1396,6 +1605,8 @@ public partial class Program;</code></pre>
         <p>
           Тесты делятся на два уровня: домен (правила) и сценарий (взаимодействие с портами).
           Домен тестируется напрямую, без моков и инфраструктуры — поэтому быстро.
+          Если проект вы создаёте с нуля, готовый набор тестов можно скопировать из репозитория книги
+          (раздел 1.5, «Если пишете с нуля: откуда взять тесты»).
         </p>
 
         <details class="solution">
@@ -1499,6 +1710,12 @@ public async Task Cancellation_token_is_honored_even_by_in_memory_adapter()
           (<code>ROOT</code>) и работает с абсолютными путями. А вот <code>dotnet build</code>
           и <code>dotnet test</code>, если запускаете вручную, должны выполняться из корня
           репозитория (там лежит <code>Zono.sln</code>).
+          <br>
+          Если ваш проект живёт в отдельной папке, скопируйте скрипт туда —
+          <code>mkdir -p scripts &amp;&amp; cp /tmp/zono-book/scripts/check-chapter-01.sh scripts/</code> —
+          и запускайте <code>./scripts/check-chapter-01.sh</code>: корень он найдёт сам, но ждёт
+          <code>Zono.sln</code>, <code>src/Zono.Api/bin/Debug/net8.0/Zono.Api.dll</code> с такими же
+          именами и свободный порт <code>5199</code>.
         </div>
 
         <h3>Руками: консоль и логи</h3>
@@ -1615,6 +1832,9 @@ PASS: chapter 1 is green (build, tests, HTTP contract)</code></pre>
           <li>Создание заказа с пустым списком позиций даёт <code>422</code> с текстом про «at least one line».</li>
           <li>Отмена уже отгруженного заказа даёт <code>422</code> с текстом про «after shipping».</li>
           <li>В ответе нет обёртки <code>{"value": ...}</code> вокруг id.</li>
+          <li><code>.gitignore</code> создан до первого <code>dotnet restore</code>;
+            <code>git status</code> не показывает <code>bin/</code> и <code>obj/</code>; первый коммит
+            главы — <code>chore(ch01): bootstrap solution and build configuration</code>.</li>
           <li>Коммит сделан по ритуалу: <code>git status</code> → <code>git diff</code> →
             <code>git diff --staged</code> → <code>git log --oneline -5</code>, затем
             <code>git show --stat HEAD</code> и <code>git log --oneline --graph</code>
@@ -1624,10 +1844,13 @@ PASS: chapter 1 is green (build, tests, HTTP contract)</code></pre>
         <h2 id="s1-git">Git: что и когда коммитить</h2>
 
         <p>
-          Три естественные точки коммита в этой главе. Сообщения — по Conventional Commits,
-          с scope <code>ch01</code>:
+          Четыре точки коммита: каркас (раздел 1.5) и три содержательных шага ниже. Сообщения —
+          по Conventional Commits, с scope <code>ch01</code>:
         </p>
         <ol>
+          <li><strong>Каркас собрался (раздел 1.5):</strong>
+            <code>chore(ch01): bootstrap solution and build configuration</code>; если тесты копировали
+            из репозитория — отдельным коммитом <code>test(ch01): import chapter test projects</code>.</li>
           <li><strong>Домен готов и его тесты зелёные:</strong>
             <code>feat(ch01): add order aggregate with invariants</code>.</li>
           <li><strong>Сценарии, порты и адаптер:</strong>
