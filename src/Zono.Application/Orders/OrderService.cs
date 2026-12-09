@@ -11,12 +11,16 @@ namespace Zono.Application.Orders;
 /// </summary>
 public sealed class OrderService
 {
+    private const int MaxPageSize = 200;
+
     private readonly IOrderRepository _orders;
+    private readonly IOrderReadModel _readModel;
     private readonly IClock _clock;
 
-    public OrderService(IOrderRepository orders, IClock clock)
+    public OrderService(IOrderRepository orders, IOrderReadModel readModel, IClock clock)
     {
         _orders = orders ?? throw new ArgumentNullException(nameof(orders));
+        _readModel = readModel ?? throw new ArgumentNullException(nameof(readModel));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
@@ -35,6 +39,10 @@ public sealed class OrderService
 
         await _orders.AddAsync(order, cancellationToken).ConfigureAwait(false);
 
+        // Двойная запись: агрегат + проекция. Пока это дешёвый in-memory индекс;
+        // в главе 4 проекция станет асинхронной (очередь), в главе 15 - через outbox.
+        _readModel.Upsert(order);
+
         return OrderMapper.ToDto(order);
     }
 
@@ -44,6 +52,15 @@ public sealed class OrderService
         return OrderMapper.ToDto(order);
     }
 
+    public Task<IReadOnlyList<OrderSummary>> GetByStatusAsync(
+        OrderStatus status,
+        int limit,
+        CancellationToken cancellationToken) =>
+        _readModel.GetByStatusAsync(status, NormalizeLimit(limit), cancellationToken);
+
+    public Task<IReadOnlyList<OrderSummary>> GetLatestAsync(int limit, CancellationToken cancellationToken) =>
+        _readModel.GetLatestAsync(NormalizeLimit(limit), cancellationToken);
+
     public async Task<OrderDto> ConfirmAsync(OrderId orderId, CancellationToken cancellationToken)
     {
         var order = await LoadAsync(orderId, cancellationToken).ConfigureAwait(false);
@@ -51,6 +68,7 @@ public sealed class OrderService
         order.Confirm(_clock.UtcNow);
 
         await _orders.SaveAsync(order, cancellationToken).ConfigureAwait(false);
+        _readModel.Upsert(order);
 
         return OrderMapper.ToDto(order);
     }
@@ -62,6 +80,7 @@ public sealed class OrderService
         order.Cancel(reason, _clock.UtcNow);
 
         await _orders.SaveAsync(order, cancellationToken).ConfigureAwait(false);
+        _readModel.Upsert(order);
 
         return OrderMapper.ToDto(order);
     }
@@ -71,4 +90,7 @@ public sealed class OrderService
         var order = await _orders.FindAsync(orderId, cancellationToken).ConfigureAwait(false);
         return order ?? throw new OrderNotFoundException(orderId);
     }
+
+    /// <summary>Защита от запроса "дай мне миллион строк": ограничение живёт на границе use case.</summary>
+    private static int NormalizeLimit(int limit) => Math.Clamp(limit, 1, MaxPageSize);
 }

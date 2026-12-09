@@ -4,6 +4,7 @@ using Zono.Application.Orders;
 using Zono.Domain.Common;
 using Zono.Domain.Ordering;
 using Zono.Infrastructure.Persistence.InMemory;
+using Zono.Infrastructure.ReadModels;
 
 namespace Zono.Application.Tests.Orders;
 
@@ -19,7 +20,7 @@ public sealed class OrderServiceTests
     private static OrderService CreateService(out InMemoryOrderRepository repository)
     {
         repository = new InMemoryOrderRepository();
-        return new OrderService(repository, new FixedClock(Now));
+        return new OrderService(repository, new InMemoryOrderReadModel(), new FixedClock(Now));
     }
 
     private static CreateOrderCommand OneLineCommand() => new(

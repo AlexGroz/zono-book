@@ -14,6 +14,30 @@ public static class OrderEndpoints
     {
         var orders = app.MapGroup("/api/orders").WithTags("Orders");
 
+        orders.MapGet("/", async (
+            OrderStatus? status,
+            int? limit,
+            OrderService service,
+            CancellationToken cancellationToken) =>
+        {
+            var take = limit ?? 20;
+
+            var items = status is null
+                ? await service.GetLatestAsync(take, cancellationToken)
+                : await service.GetByStatusAsync(status.Value, take, cancellationToken);
+
+            return Results.Ok(new { count = items.Count, items });
+        });
+
+        orders.MapGet("/latest", async (
+            int? limit,
+            OrderService service,
+            CancellationToken cancellationToken) =>
+        {
+            var items = await service.GetLatestAsync(limit ?? 10, cancellationToken);
+            return Results.Ok(new { count = items.Count, items });
+        });
+
         orders.MapPost("/", async (
             CreateOrderRequest request,
             OrderService service,

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Zono.Application.Abstractions;
 using Zono.Infrastructure.Persistence.InMemory;
+using Zono.Infrastructure.ReadModels;
 using Zono.Infrastructure.Time;
 
 namespace Zono.Infrastructure;
@@ -15,6 +16,7 @@ public static class DependencyInjection
     {
         services.TryAddSingleton<IClock, SystemClock>();
         services.AddSingleton<IOrderRepository, InMemoryOrderRepository>();
+        services.AddSingleton<IOrderReadModel, InMemoryOrderReadModel>();
         return services;
     }
 }
