@@ -39,7 +39,7 @@ public class OrderIndexBenchmarks
                 order.Confirm(createdAt);
             }
 
-            _index.Upsert(order);
+            _index.Upsert(OrderSnapshot.From(order));
             _orders.Add(order);
         }
 

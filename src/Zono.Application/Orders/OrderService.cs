@@ -1,5 +1,6 @@
 using Zono.Application.Abstractions;
 using Zono.Application.Common;
+using Zono.Core.Indexing;
 using Zono.Domain.Ordering;
 
 namespace Zono.Application.Orders;
@@ -15,12 +16,18 @@ public sealed class OrderService
 
     private readonly IOrderRepository _orders;
     private readonly IOrderReadModel _readModel;
+    private readonly IOrderProjectionQueue _projectionQueue;
     private readonly IClock _clock;
 
-    public OrderService(IOrderRepository orders, IOrderReadModel readModel, IClock clock)
+    public OrderService(
+        IOrderRepository orders,
+        IOrderReadModel readModel,
+        IOrderProjectionQueue projectionQueue,
+        IClock clock)
     {
         _orders = orders ?? throw new ArgumentNullException(nameof(orders));
         _readModel = readModel ?? throw new ArgumentNullException(nameof(readModel));
+        _projectionQueue = projectionQueue ?? throw new ArgumentNullException(nameof(projectionQueue));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
@@ -39,9 +46,9 @@ public sealed class OrderService
 
         await _orders.AddAsync(order, cancellationToken).ConfigureAwait(false);
 
-        // Двойная запись: агрегат + проекция. Пока это дешёвый in-memory индекс;
-        // в главе 4 проекция станет асинхронной (очередь), в главе 15 - через outbox.
-        _readModel.Upsert(order);
+        // Проекция обновляется асинхронно воркером: сюда кладём неизменяемый снимок.
+        // В главе 15 эта же идея превратится в outbox + Kafka.
+        await _projectionQueue.EnqueueAsync(OrderSnapshot.From(order), cancellationToken).ConfigureAwait(false);
 
         return OrderMapper.ToDto(order);
     }
@@ -68,7 +75,7 @@ public sealed class OrderService
         order.Confirm(_clock.UtcNow);
 
         await _orders.SaveAsync(order, cancellationToken).ConfigureAwait(false);
-        _readModel.Upsert(order);
+        await _projectionQueue.EnqueueAsync(OrderSnapshot.From(order), cancellationToken).ConfigureAwait(false);
 
         return OrderMapper.ToDto(order);
     }
@@ -80,7 +87,7 @@ public sealed class OrderService
         order.Cancel(reason, _clock.UtcNow);
 
         await _orders.SaveAsync(order, cancellationToken).ConfigureAwait(false);
-        _readModel.Upsert(order);
+        await _projectionQueue.EnqueueAsync(OrderSnapshot.From(order), cancellationToken).ConfigureAwait(false);
 
         return OrderMapper.ToDto(order);
     }

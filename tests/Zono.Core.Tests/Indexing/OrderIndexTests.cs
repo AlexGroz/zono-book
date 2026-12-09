@@ -7,22 +7,33 @@ public sealed class OrderIndexTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private static Order NewOrder(DateTimeOffset createdAt) => Order.Create(
+    private static Order NewOrder(DateTimeOffset createdAt, int quantity = 1) => Order.Create(
         "cust-1",
         "RUB",
-        new[] { new OrderLine("SKU-1", 1, new Money(10m, "RUB")) },
+        new[] { new OrderLine("SKU-1", quantity, new Money(10m, "RUB")) },
         createdAt);
 
+    private static OrderSnapshot Snapshot(DateTimeOffset createdAt, OrderStatus status = OrderStatus.Pending)
+    {
+        var order = NewOrder(createdAt);
+        if (status != OrderStatus.Pending)
+        {
+            order.Confirm(createdAt);
+        }
+
+        return OrderSnapshot.From(order);
+    }
+
     [Fact]
-    public void Upsert_then_try_get_returns_the_same_instance()
+    public void Upsert_then_try_get_returns_the_snapshot()
     {
         var index = new OrderIndex();
-        var order = NewOrder(T0);
+        var snapshot = Snapshot(T0);
 
-        index.Upsert(order);
+        index.Upsert(snapshot);
 
-        Assert.True(index.TryGet(order.Id, out var found));
-        Assert.Same(order, found);
+        Assert.True(index.TryGet(snapshot.Id, out var found));
+        Assert.Equal(snapshot, found);
         Assert.Equal(1, index.Count);
     }
 
@@ -32,7 +43,7 @@ public sealed class OrderIndexTests
         var index = new OrderIndex();
 
         Assert.False(index.TryGet(OrderId.New(), out var found));
-        Assert.Null(found);
+        Assert.Equal(default, found);
     }
 
     [Fact]
@@ -40,26 +51,27 @@ public sealed class OrderIndexTests
     {
         var index = new OrderIndex();
         var order = NewOrder(T0);
-        index.Upsert(order);
+        index.Upsert(OrderSnapshot.From(order));
 
-        // Агрегат мутабельный: к моменту повторного Upsert его статус уже Confirmed.
         order.Confirm(T0.AddMinutes(1));
-        index.Upsert(order);
+        index.Upsert(OrderSnapshot.From(order));
 
         Assert.Empty(index.ByStatus(OrderStatus.Pending));
-        Assert.Single(index.ByStatus(OrderStatus.Confirmed));
+        var confirmed = Assert.Single(index.ByStatus(OrderStatus.Confirmed));
+        Assert.Equal(order.Id, confirmed.Id);
+        Assert.Equal(2, confirmed.Version);
         Assert.Equal(1, index.Count);
     }
 
     [Fact]
-    public void Repeated_upsert_without_status_change_does_not_duplicate()
+    public void Repeated_upsert_does_not_duplicate()
     {
         var index = new OrderIndex();
-        var order = NewOrder(T0);
+        var snapshot = Snapshot(T0);
 
-        index.Upsert(order);
-        index.Upsert(order);
-        index.Upsert(order);
+        index.Upsert(snapshot);
+        index.Upsert(snapshot);
+        index.Upsert(snapshot);
 
         Assert.Single(index.ByStatus(OrderStatus.Pending));
         Assert.Equal(1, index.Count);
@@ -71,7 +83,7 @@ public sealed class OrderIndexTests
         var index = new OrderIndex();
         for (var i = 0; i < 50; i++)
         {
-            index.Upsert(NewOrder(T0.AddMinutes(i)));
+            index.Upsert(Snapshot(T0.AddMinutes(i)));
         }
 
         var latest = index.Latest(5);
@@ -85,8 +97,8 @@ public sealed class OrderIndexTests
     public void Latest_returns_everything_when_limit_exceeds_size()
     {
         var index = new OrderIndex();
-        index.Upsert(NewOrder(T0));
-        index.Upsert(NewOrder(T0.AddMinutes(1)));
+        index.Upsert(Snapshot(T0));
+        index.Upsert(Snapshot(T0.AddMinutes(1)));
 
         Assert.Equal(2, index.Latest(10).Count);
     }
@@ -103,14 +115,14 @@ public sealed class OrderIndexTests
     public void Remove_cleans_both_indexes()
     {
         var index = new OrderIndex();
-        var order = NewOrder(T0);
-        index.Upsert(order);
+        var snapshot = Snapshot(T0);
+        index.Upsert(snapshot);
 
-        Assert.True(index.Remove(order.Id));
-        Assert.False(index.Remove(order.Id));
+        Assert.True(index.Remove(snapshot.Id));
+        Assert.False(index.Remove(snapshot.Id));
         Assert.Equal(0, index.Count);
         Assert.Empty(index.ByStatus(OrderStatus.Pending));
-        Assert.False(index.TryGet(order.Id, out _));
+        Assert.False(index.TryGet(snapshot.Id, out _));
     }
 
     [Fact]
@@ -119,5 +131,22 @@ public sealed class OrderIndexTests
         var index = new OrderIndex();
 
         Assert.Empty(index.ByStatus(OrderStatus.Delivered));
+    }
+
+    [Fact]
+    public void Snapshot_is_detached_from_the_aggregate()
+    {
+        var order = NewOrder(T0);
+        var snapshot = OrderSnapshot.From(order);
+
+        order.Confirm(T0.AddMinutes(1));
+
+        // Старый снимок не изменился: он по-прежнему описывает состояние до Confirm.
+        Assert.Equal(OrderStatus.Pending, snapshot.Status);
+        Assert.Equal(1, snapshot.Version);
+
+        var fresh = OrderSnapshot.From(order);
+        Assert.Equal(OrderStatus.Confirmed, fresh.Status);
+        Assert.Equal(2, fresh.Version);
     }
 }

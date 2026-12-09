@@ -6,23 +6,17 @@ using Zono.Domain.Ordering;
 namespace Zono.Infrastructure.ReadModels;
 
 /// <summary>
-/// Проекция на основе <see cref="OrderIndex"/>. Пока пишем в неё синхронно из того же процесса,
-/// а сам индекс защищён обычным lock: он не потокобезопасен (глава 2).
-/// Глава 4 уберёт этот lock: индекс станет immutable-snapshot, читатели - lock-free,
-/// а запись пойдёт через очередь.
+/// Проекция на основе <see cref="OrderIndex"/>.
+///
+/// С главы 4 здесь больше нет lock: индекс публикует неизменяемые снимки,
+/// поэтому чтение не блокируется и всегда видит целостное состояние.
+/// Обновляет проекцию только воркер-потребитель очереди (один писатель).
 /// </summary>
 public sealed class InMemoryOrderReadModel : IOrderReadModel
 {
     private readonly OrderIndex _index = new();
-    private readonly object _gate = new();
 
-    public void Upsert(Order order)
-    {
-        lock (_gate)
-        {
-            _index.Upsert(order);
-        }
-    }
+    public void Upsert(OrderSnapshot snapshot) => _index.Upsert(snapshot);
 
     public Task<IReadOnlyList<OrderSummary>> GetByStatusAsync(
         OrderStatus status,
@@ -31,47 +25,39 @@ public sealed class InMemoryOrderReadModel : IOrderReadModel
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        lock (_gate)
+        var snapshots = _index.ByStatus(status);
+        var take = Math.Min(snapshots.Count, limit);
+        var result = new OrderSummary[take];
+
+        for (var i = 0; i < take; i++)
         {
-            var orders = _index.ByStatus(status);
-            var result = new List<OrderSummary>(Math.Min(orders.Count, limit));
-            foreach (var order in orders)
-            {
-                if (result.Count == limit)
-                {
-                    break;
-                }
-
-                result.Add(ToSummary(order));
-            }
-
-            return Task.FromResult<IReadOnlyList<OrderSummary>>(result);
+            result[i] = ToSummary(snapshots[i]);
         }
+
+        return Task.FromResult<IReadOnlyList<OrderSummary>>(result);
     }
 
     public Task<IReadOnlyList<OrderSummary>> GetLatestAsync(int limit, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        lock (_gate)
-        {
-            var orders = _index.Latest(limit);
-            var result = new OrderSummary[orders.Count];
-            for (var i = 0; i < result.Length; i++)
-            {
-                result[i] = ToSummary(orders[i]);
-            }
+        var snapshots = _index.Latest(limit);
+        var result = new OrderSummary[snapshots.Count];
 
-            return Task.FromResult<IReadOnlyList<OrderSummary>>(result);
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i] = ToSummary(snapshots[i]);
         }
+
+        return Task.FromResult<IReadOnlyList<OrderSummary>>(result);
     }
 
-    private static OrderSummary ToSummary(Order order) => new(
-        order.Id,
-        order.CustomerId,
-        order.Status,
-        order.Currency,
-        order.Total.Amount,
-        order.CreatedAt,
-        order.Version);
+    private static OrderSummary ToSummary(OrderSnapshot snapshot) => new(
+        snapshot.Id,
+        snapshot.CustomerId,
+        snapshot.Status,
+        snapshot.Currency,
+        snapshot.Total,
+        snapshot.CreatedAt,
+        snapshot.Version);
 }

@@ -1,138 +1,72 @@
-using System.Diagnostics.CodeAnalysis;
 using Zono.Domain.Ordering;
 
 namespace Zono.Core.Indexing;
 
 /// <summary>
-/// In-memory индекс заказов: O(1) доступ по Id и по статусу, O(k * log n) для top-N.
+/// Индекс заказов с lock-free чтением (глава 4).
 ///
-/// Устройство:
-///   * Dictionary&lt;OrderId, Order&gt;      - первичный доступ по ключу (хеш-таблица);
-///   * Dictionary&lt;OrderStatus, HashSet&lt;OrderId&gt;&gt; - вторичный индекс по статусу;
-///   * PriorityQueue&lt;Order, DateTimeOffset&gt; - выборка k самых новых за O(n log k), без полной сортировки.
+/// Устройство: одно поле-ссылка на неизменяемое состояние. Читатель делает
+/// Volatile.Read и работает с целостным снимком без блокировок. Писатель строит новое
+/// состояние и публикует его через Interlocked.CompareExchange: если кто-то успел раньше,
+/// цикл повторяется на свежем снимке (классический CAS-цикл, глава 5 разбирает его по шагам).
 ///
-/// ВАЖНО: класс НЕ потокобезопасен - это осознанное решение главы 2.
-/// В главе 4 он станет lock-free для чтения (copy-on-write + Interlocked.CompareExchange).
+/// Компромисс: под высокой конкуренцией писателей CAS-цикл может крутиться.
+/// У нас писателей мало (по одному воркеру на сервис), читателей - много.
 /// </summary>
 public sealed class OrderIndex
 {
-    private readonly Dictionary<OrderId, Order> _byId = new();
+    private OrderIndexState _current = OrderIndexState.Empty;
 
-    // Статус хранится отдельно, а не читается из агрегата: агрегат мутабельный и общий,
-    // к моменту Upsert его Status уже может быть новым. Вторичный индекс обязан
-    // помнить, в какой корзине он реально лежит.
-    private readonly Dictionary<OrderId, OrderStatus> _statusById = new();
-    private readonly Dictionary<OrderStatus, HashSet<OrderId>> _byStatus = new();
+    public int Count => Volatile.Read(ref _current).Count;
 
-    public int Count => _byId.Count;
+    public bool TryGet(OrderId orderId, out OrderSnapshot snapshot) =>
+        Volatile.Read(ref _current).TryGet(orderId, out snapshot);
 
-    public bool TryGet(OrderId orderId, [NotNullWhen(true)] out Order? order) => _byId.TryGetValue(orderId, out order);
-
-    /// <summary>
-    /// Вставка или обновление. O(1) в среднем: хеш OrderId считается по Guid без боксинга
-    /// (record struct реализует IEquatable&lt;OrderId&gt;).
-    /// </summary>
-    public void Upsert(Order order)
+    public void Upsert(OrderSnapshot snapshot)
     {
-        ArgumentNullException.ThrowIfNull(order);
-
-        if (_statusById.TryGetValue(order.Id, out var previousStatus) && previousStatus != order.Status)
+        while (true)
         {
-            RemoveFromStatusIndex(previousStatus, order.Id);
-        }
+            var current = Volatile.Read(ref _current);
+            var next = current.Upsert(snapshot);
 
-        _byId[order.Id] = order;
-        _statusById[order.Id] = order.Status;
-        AddToStatusIndex(order.Status, order.Id);
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _current, next, current), current))
+            {
+                return;
+            }
+
+            // Проиграли гонку: перечитываем снимок и пробуем снова.
+        }
     }
 
     public bool Remove(OrderId orderId)
     {
-        if (!_byId.Remove(orderId))
+        while (true)
         {
-            return false;
-        }
+            var current = Volatile.Read(ref _current);
+            var next = current.Remove(orderId);
 
-        if (_statusById.Remove(orderId, out var previousStatus))
-        {
-            RemoveFromStatusIndex(previousStatus, orderId);
-        }
+            if (ReferenceEquals(next, current))
+            {
+                return false;
+            }
 
-        return true;
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _current, next, current), current))
+            {
+                return true;
+            }
+        }
     }
 
-    /// <summary>Все заказы в статусе. Материализуем в List: вызывающий не должен видеть изменяемый индекс.</summary>
-    public IReadOnlyCollection<Order> ByStatus(OrderStatus status)
-    {
-        if (!_byStatus.TryGetValue(status, out var ids) || ids.Count == 0)
-        {
-            return Array.Empty<Order>();
-        }
+    public IReadOnlyList<OrderSnapshot> ByStatus(OrderStatus status) =>
+        Volatile.Read(ref _current).ByStatus(status);
 
-        var result = new List<Order>(ids.Count);
-        foreach (var id in ids)
-        {
-            result.Add(_byId[id]);
-        }
-
-        return result;
-    }
-
-    /// <summary>
-    /// k самых новых заказов, новые первыми. Держим min-heap размера k по CreatedAt:
-    /// каждый заказ стоит O(log k) вместо O(n log n) полной сортировки.
-    /// </summary>
-    public IReadOnlyList<Order> Latest(int count)
+    public IReadOnlyList<OrderSnapshot> Latest(int count)
     {
         if (count <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(count), count, "Count must be positive.");
         }
 
-        var heap = new PriorityQueue<Order, DateTimeOffset>(Math.Min(count, Math.Max(_byId.Count, 1)));
-
-        foreach (var order in _byId.Values)
-        {
-            if (heap.Count < count)
-            {
-                heap.Enqueue(order, order.CreatedAt);
-                continue;
-            }
-
-            heap.TryPeek(out _, out var oldestInHeap);
-            if (order.CreatedAt > oldestInHeap)
-            {
-                heap.Dequeue();
-                heap.Enqueue(order, order.CreatedAt);
-            }
-        }
-
-        // PriorityQueue отдаёт элементы от меньшего приоритета к большему: разворачиваем.
-        var result = new Order[heap.Count];
-        for (var i = result.Length - 1; i >= 0; i--)
-        {
-            result[i] = heap.Dequeue();
-        }
-
-        return result;
-    }
-
-    private void AddToStatusIndex(OrderStatus status, OrderId orderId)
-    {
-        if (!_byStatus.TryGetValue(status, out var ids))
-        {
-            ids = new HashSet<OrderId>();
-            _byStatus.Add(status, ids);
-        }
-
-        ids.Add(orderId);
-    }
-
-    private void RemoveFromStatusIndex(OrderStatus status, OrderId orderId)
-    {
-        if (_byStatus.TryGetValue(status, out var ids))
-        {
-            ids.Remove(orderId);
-        }
+        return Volatile.Read(ref _current).Latest(count);
     }
 }

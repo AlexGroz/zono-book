@@ -1,3 +1,4 @@
+using Zono.Core.Indexing;
 using Zono.Domain.Ordering;
 using Zono.Infrastructure.ReadModels;
 
@@ -21,8 +22,8 @@ public sealed class InMemoryOrderReadModelTests
         var confirmed = NewOrder(1);
         confirmed.Confirm(T0);
 
-        readModel.Upsert(pending);
-        readModel.Upsert(confirmed);
+        readModel.Upsert(OrderSnapshot.From(pending));
+        readModel.Upsert(OrderSnapshot.From(confirmed));
 
         var items = await readModel.GetByStatusAsync(OrderStatus.Confirmed, 10, CancellationToken.None);
 
@@ -38,7 +39,7 @@ public sealed class InMemoryOrderReadModelTests
         var readModel = new InMemoryOrderReadModel();
         for (var i = 0; i < 5; i++)
         {
-            readModel.Upsert(NewOrder(i));
+            readModel.Upsert(OrderSnapshot.From(NewOrder(i)));
         }
 
         var items = await readModel.GetByStatusAsync(OrderStatus.Pending, 2, CancellationToken.None);
@@ -52,7 +53,7 @@ public sealed class InMemoryOrderReadModelTests
         var readModel = new InMemoryOrderReadModel();
         for (var i = 0; i < 20; i++)
         {
-            readModel.Upsert(NewOrder(i));
+            readModel.Upsert(OrderSnapshot.From(NewOrder(i)));
         }
 
         var items = await readModel.GetLatestAsync(3, CancellationToken.None);
@@ -68,10 +69,10 @@ public sealed class InMemoryOrderReadModelTests
     {
         var readModel = new InMemoryOrderReadModel();
         var order = NewOrder(0);
-        readModel.Upsert(order);
+        readModel.Upsert(OrderSnapshot.From(order));
 
         order.Confirm(T0.AddMinutes(1));
-        readModel.Upsert(order);
+        readModel.Upsert(OrderSnapshot.From(order));
 
         Assert.Empty(await readModel.GetByStatusAsync(OrderStatus.Pending, 10, CancellationToken.None));
         Assert.Single(await readModel.GetByStatusAsync(OrderStatus.Confirmed, 10, CancellationToken.None));

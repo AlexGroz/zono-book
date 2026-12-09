@@ -1,4 +1,5 @@
 using Zono.Application.Orders;
+using Zono.Core.Indexing;
 using Zono.Domain.Ordering;
 
 namespace Zono.Application.Abstractions;
@@ -7,13 +8,12 @@ namespace Zono.Application.Abstractions;
 /// Порт читающей модели (сторона запросов в CQRS). Запись и чтение разделены:
 /// список заказов не должен поднимать весь агрегат с позициями из БД.
 ///
-/// Сейчас проекция живёт в памяти. В главе 4 запись в неё пойдёт через очередь,
-/// в главе 7 появится SQL-проекция с индексами, в главе 15 - outbox + Kafka.
+/// С главы 4 проекция обновляется асинхронно воркером из очереди, поэтому принимает
+/// неизменяемый снимок, а не живой агрегат.
 /// </summary>
 public interface IOrderReadModel
 {
-    /// <summary>Обновляет проекцию по изменённому агрегату. Вызывается после успешного сохранения.</summary>
-    void Upsert(Order order);
+    void Upsert(OrderSnapshot snapshot);
 
     Task<IReadOnlyList<OrderSummary>> GetByStatusAsync(
         OrderStatus status,
