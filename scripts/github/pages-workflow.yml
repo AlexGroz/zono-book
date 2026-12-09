@@ -1,3 +1,10 @@
+# Готовый workflow для автодеплоя книги на GitHub Pages.
+#
+# Включить: скопировать в .github/workflows/pages.yml и запушить.
+# ВАЖНО: для пуша файлов из .github/workflows токен GitHub должен иметь scope `workflow`
+# (Settings -> Developer settings -> Personal access tokens -> добавить галочку workflow).
+# Пока scope нет, книга публикуется скриптом scripts/publish-book.sh в ветку gh-pages.
+
 name: Deploy book to GitHub Pages
 
 on:
