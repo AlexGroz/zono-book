@@ -306,7 +306,8 @@
         </p>
 
         <h3>Создание решения</h3>
-        <div class="code-wrap">
+              <div class="code-label code-label-run">Выполните сейчас · шаг 1.5 «Инструменты» (git init)</div>
+<div class="code-wrap">
           <pre class="code"><code class="language-bash">
 mkdir zono &amp;&amp; cd zono
 
@@ -718,6 +719,23 @@ public sealed class Order
           <code>Transition(Pending, Cancelled, now)</code>?» Потому что отменять можно из трёх статусов:
           ожидаемое состояние здесь — текущее, а запрет на отмену после отгрузки проверяется отдельно
           и с более понятным сообщением.
+        </div>
+
+        <div class="code-label code-label-run">Выполните сейчас · после раздела 1.6 «Домен»</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">
+# git add — подготовить каталог домена к коммиту
+#   src/Zono.Domain — путь: всё, что изменилось в этом каталоге
+git add src/Zono.Domain
+
+# git status — проверить, что в индексе ровно файлы домена
+#   (без флагов; bin/ и obj/ в выводе не появятся — их отсекает .gitignore)
+git status
+
+# git commit -m — зафиксировать домен отдельным коммитом
+#   -m (--message) — сообщение коммита строкой
+git commit -m "feat(ch01): add order aggregate with invariants"
+</code></pre>
         </div>
 
         <h2 id="s1-7">1.7 Слой сценариев: порты, команды, сервис</h2>
@@ -1615,39 +1633,35 @@ PASS: chapter 1 is green (build, tests, HTTP contract)</code></pre>
             затем <code>git push</code> в свою ветку.</li>
         </ol>
 
-        <div class="code-wrap">
+              <div class="code-label code-label-run">Выполните сейчас · финал главы (после зелёной проверки)</div>
+<div class="code-wrap">
           <pre class="code"><code class="language-bash">
-# git status — состояние рабочего дерева и индекса
-#   (без флагов; bin/ и obj/ в выводе не появляются — их отсекает .gitignore)
-git status
+# git add — подготовить HTTP-границу и тесты
+#   src/Zono.Api — каталог API; tests — каталог тестов
+git add src/Zono.Api tests
 
-# git diff — построчная разница рабочего дерева с индексом
-git diff
-
-# git add -A — добавить в индекс все изменения: новые, изменённые и удалённые файлы
-#   -A (--all) — «всё»; путь не указан, значит действие на весь репозиторий
-# git diff --staged — проверить, что именно подготовлено к коммиту
-#   --staged — сравнивать индекс с последним коммитом (HEAD)
-git add -A &amp;&amp; git diff --staged
-
-# git commit -m — зафиксировать содержимое индекса в новый коммит
+# git commit -m — зафиксировать API отдельным коммитом
 #   -m (--message) — сообщение коммита строкой
-git commit -m "feat(ch01): add order aggregate with invariants"
+git commit -m "feat(ch01): expose orders api with problem details"
 
-# git log --oneline -5 — последние пять коммитов в компактном виде
-#   --oneline — короткий sha + первая строка сообщения
-#   -5 — ограничить вывод пятью коммитами (равносильно -n 5)
+# git push — отправить коммиты в свою ветку
+#   (без аргументов — в upstream, который задали через push -u)
+git push
+
+# git log --oneline -5 — пять последних коммитов
+#   --oneline — короткий sha + заголовок
+#   -5 — ограничить вывод пятью коммитами
 git log --oneline -5
 
-# git diff — сравнить рабочее дерево с веткой-эталоном
-#   solution — ветка-эталон, с которой сравниваем
-#   -- — разделитель: дальше путь, а не имя ветки/опция
+# git diff solution -- src/Zono.Domain/Ordering/Order.cs — сверить домен с эталоном
+#   solution — ветка-эталон
+#   -- — разделитель: дальше путь, а не имя ветки
 #   src/Zono.Domain/Ordering/Order.cs — конкретный файл
 git diff solution -- src/Zono.Domain/Ordering/Order.cs
 
-# git show — показать объект (по умолчанию коммит)
-#   --stat — список файлов и объём изменений вместо полного diff
-#   HEAD — ссылка на последний коммит текущей ветки
+# git show --stat HEAD — состав последнего коммита
+#   --stat — список файлов и объём изменений
+#   HEAD — последний коммит текущей ветки
 git show --stat HEAD
 </code></pre>
         </div>

@@ -1,7 +1,7 @@
-"""Проверка правил книги: у каждой git-команды есть пояснение команды, флагов и аргументов.
+"""Проверки правил книги для git-команд:
 
-Эвристика: для каждой строки, начинающейся с `git `, ищем в блоке комментарии `#` перед ней
-и проверяем, что в них упомянуты имя команды и каждый флаг из строки.
+1. Перед каждым блоком с git-командами есть метка «Выполните сейчас» или «Справочник».
+2. У каждой git-команды в комментариях пояснены имя команды и каждый флаг.
 
     python3 scripts/check-git-comments.py
 """
@@ -11,17 +11,31 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1] / "book"
-BLOCK = re.compile(r'<pre class="code"><code class="language-bash">(.*?)</code></pre>', re.S)
-FLAG = re.compile(r"(?<![\w-])(--?[A-Za-z][\w-]*)")
 
-problems = 0
-checked = 0
+BLOCK = re.compile(
+    r'(?P<label><div class="code-label[^"]*">[^<]*</div>\s*)?'
+    r'<div class="code-wrap">\s*<pre class="code"><code class="language-bash">(?P<body>.*?)</code></pre>',
+    re.S,
+)
+FLAG = re.compile(r"(?<![\w-])(--?[A-Za-z][\w-]*)")
+GIT_LINE = re.compile(r"^\s*git\s", re.M)
+
+missing_labels = 0
+missing_comments = 0
+commands = 0
+blocks = 0
 
 for path in sorted(ROOT.rglob("*.html")):
     text = path.read_text(encoding="utf-8")
-    for number, body in enumerate(BLOCK.findall(text), 1):
-        if not re.search(r"^\s*git\s", body, re.M):
+    for number, match in enumerate(BLOCK.finditer(text), 1):
+        body = match.group("body")
+        if not GIT_LINE.search(body):
             continue
+
+        blocks += 1
+        if not match.group("label"):
+            missing_labels += 1
+            print(f"{path.relative_to(ROOT)} block {number}: нет метки перед блоком")
 
         comments = []
         for raw in body.splitlines():
@@ -36,13 +50,13 @@ for path in sorted(ROOT.rglob("*.html")):
                 comments = []
                 continue
 
-            checked += 1
+            commands += 1
             command = " ".join(line.split()[:2])
             joined = " ".join(comments)
             missing = [flag for flag in sorted(set(FLAG.findall(line))) if flag not in joined]
 
             if command not in joined or missing:
-                problems += 1
+                missing_comments += 1
                 print(f"{path.relative_to(ROOT)} block {number}: {line}")
                 if command not in joined:
                     print(f"    нет пояснения команды: {command}")
@@ -51,5 +65,8 @@ for path in sorted(ROOT.rglob("*.html")):
 
             comments = []
 
-print(f"git-команд проверено: {checked}, проблем: {problems}")
-sys.exit(1 if problems else 0)
+print(
+    f"блоков с git: {blocks}, команд: {commands}, "
+    f"без метки: {missing_labels}, без пояснений: {missing_comments}"
+)
+sys.exit(1 if missing_labels or missing_comments else 0)
