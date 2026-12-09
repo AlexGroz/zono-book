@@ -482,14 +482,20 @@ public readonly record struct MetricsSnapshot(long Indexed, long Dropped, long F
           Аудит пишется на уровне Debug. Включите его переменной окружения и посмотрите на поток:
         </p>
         <div class="code-wrap">
-          <pre class="code"><code class="language-bash">Logging__LogLevel__Zono.Infrastructure=Debug \
+          <pre class="code"><code class="language-bash"># Serilog читает override из конфигурации: точечно включаем Debug для инфраструктуры
+env 'Serilog__MinimumLevel__Override__Zono.Infrastructure=Debug' \
   dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080</code></pre>
         </div>
         <p>
-          Создайте 2–3 заказа — в консоли появятся строки
-          <code>audit #1: order ... -&gt; Pending v1 total ...</code>. Номера растут монотонно,
-          без пропусков: это <code>SequenceGenerator</code> на <code>Interlocked</code>.
-          Ошибкой считается отсутствие строк аудита или повторяющиеся номера.
+          Создайте 2–3 заказа — в консоли появятся строки уровня <code>DBG</code>:
+        </p>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-text">[11:53:15 DBG] Zono.Infrastructure.Workers.OrderProjectionWorker: Order 798336c7... projected (version 1)
+[11:53:15 DBG] Zono.Infrastructure.Diagnostics.LoggingAuditSink: audit #1: order 798336c7... -&gt; Pending v1 total 201.00 at 12/09/2026 06:53:15 +00:00</code></pre>
+        </div>
+        <p>
+          Номера аудита растут монотонно, без пропусков — это <code>SequenceGenerator</code> на
+          <code>Interlocked</code>. Ошибкой считается отсутствие строк аудита или повторяющиеся номера.
         </p>
 
         <h3>Руками: отладчик</h3>

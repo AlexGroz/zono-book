@@ -2,6 +2,8 @@
 
 > Это **главный план книги**. Любая следующая глава пишется только по нему: сначала смотрим
 > сюда, потом пишем код и текст. Здесь же видно, что уже готово (✅), а что ждёт своей очереди (⏳).
+>
+> Требования, стек и матрица «требование → глава» — в отдельном документе **`REQUIREMENTS.md`**.
 
 ## Что это за книга
 
@@ -49,7 +51,8 @@
 GC/стек/куча, типичные проблемы async/многопоточности; архитектура (требования, верхнеуровневый
 дизайн, детализация компонента, оценка ресурсов, потоки данных, API, БД, отказоустойчивость,
 эксплуатация); SOLID, микросервисы, DDD; алгоритмы и big O; PostgreSQL, Kafka;
-**обязательно**: `CancellationToken`, Polly, оптимистичная блокировка, Dapper, CQRS, MediatR.
+**обязательно**: `CancellationToken`, Polly, оптимистичная блокировка, Dapper, CQRS, MediatR,
+**Serilog** (структурное логирование), **JWT** (аутентификация и авторизация).
 
 ## Сквозной проект: Zono
 
@@ -105,7 +108,8 @@ book/
 1.6 Домен: `OrderId`, `Money`, `OrderLine`, `OrderStatus`, агрегат `Order` (инварианты, переходы, версия).
 1.7 Сценарии: `OrderService`, порты `IOrderRepository`, `IClock`, DTO и маппинг.
 1.8 Адаптер: `InMemoryOrderRepository`, регистрация DI.
-1.9 HTTP-граница: minimal API, ProblemDetails, `IExceptionHandler`, JSON-конвертер `OrderId`.
+1.9 HTTP-граница: minimal API, ProblemDetails, `IExceptionHandler`, JSON-конвертер `OrderId`,
+    **Serilog** (`UseSerilog` из конфигурации + `UseSerilogRequestLogging`).
 1.10 Тесты: инварианты и переходы домена, сценарии use case, отмена.
 1.11 Проверка (4 уровня): консоль `dotnet run` + логи Kestrel, отладчик в `OrderService.CreateAsync`,
      Postman/`http/zono.http` (201/200/422/404), затем `scripts/check-chapter-01.sh` + чек-лист.
@@ -193,7 +197,7 @@ Postman-экспорт CSV, затем `scripts/check-chapter-03.sh` · 3.10 в�
 `Volatile.Read/Write`, `Interlocked`, `Thread.MemoryBarrier`, happens-before, x86 vs ARM, разрыв 64-битного
 чтения · 5.3 CAS-цикл, `SpinWait`, ABA, false sharing, single-writer · 5.4 `SequenceGenerator`,
 `MetricsCounter` с паддингом, `SpscRingBuffer<T>` · 5.5 интеграция: метрики проекции, аудит-буфер,
-эндпоинт диагностики · 5.6 тесты: обёртка, стресс, уникальность, 0 байт на enqueue · 5.7 проверка
+эндпоинт диагностики · 5.6 тесты: обёртка, стресс, уникальность, 0 байт на enqueue ·
 5.7 проверка (4 уровня): консоль счётчиков через диагностику, отладчик в `TryEnqueue`, Postman диагностики,
 затем `scripts/check-chapter-05.sh` · 5.8 вопросы и мост к части II.
 
@@ -254,16 +258,23 @@ State machine, `ConfigureAwait`, `Task` vs `ValueTask`, `IAsyncEnumerable`, `Tas
 
 ## Часть IV. Масштаб и эксплуатация (главы 17–19) ⏳
 
-### Глава 17. Архитектура v2 ⏳
+### Глава 17. Архитектура v2, безопасность API (JWT) и оценка ресурсов ⏳
 Требования, оценка нагрузки и ресурсов (RPS → CPU/RAM/диск/сеть), топология сервисов, балансировка,
 API (REST/gRPC), потоки данных, выбор хранилищ, границы сервисов, оценка стоимости.
+**Безопасность (JWT):** `AddAuthentication().AddJwtBearer()`, issuer/audience/ключ, claims
+(`sub`, `role`, `scope`), `customerId` из токена вместо тела, политики `customer`/`support`,
+401/403 в ProblemDetails, ключи через секреты, dev-токен только в Development, тесты
+«без токена / чужая роль / владелец». Postman-папка «Аутентификация».
 
 ### Глава 18. Сценарии отказов ⏳
 Отказ БД/Kafka/сети/диска, деградация, таймауты и бюджеты, идемпотентность, дренаж, chaos-тесты,
 предохранители и лимиты.
 
-### Глава 19. Наблюдаемость ⏳
-OpenTelemetry (traces/metrics/logs), корреляция, семплирование, SLO/error budget, health checks,
+### Глава 19. Наблюдаемость: Serilog + OpenTelemetry ⏳
+Структурное логирование на **Serilog**: `UseSerilog` из конфигурации, `UseSerilogRequestLogging`,
+enrichers (`SourceContext`, `Environment`, версия), correlation id из `X-Correlation-Id`/трассы,
+sinks (консоль в dev, JSON в stdout/Seq/OTLP в prod), уровни и запрет токенов/PII в логах.
+OpenTelemetry (traces/metrics/logs), семплирование, SLO/error budget, health checks,
 дашборды и алерты, диагностика инцидентов.
 
 ---

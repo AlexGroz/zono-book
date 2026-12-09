@@ -51,7 +51,7 @@
           <div class="meta-card">
             <span class="meta-label">Куда идём</span>
             <p class="mb-0 mt-1">DDD и SOLID, PostgreSQL + Dapper, оптимистичная блокировка,
-              CQRS + MediatR, Polly, Kafka, outbox, наблюдаемость и system design.</p>
+              CQRS + MediatR, Polly, Serilog, JWT, Kafka, outbox, наблюдаемость и system design.</p>
           </div>
         </div>
         <div class="col-md-4">
@@ -217,6 +217,14 @@
               <td>Dapper, CQRS, MediatR</td>
               <td>Глава 7 (Dapper), глава 9 (CQRS + MediatR)</td>
             </tr>
+            <tr>
+              <td>Логирование: Serilog (структурные логи, уровни, sinks)</td>
+              <td>Глава 1 (подключение и request logging), глава 19 (enrichers, correlation id, OTel)</td>
+            </tr>
+            <tr>
+              <td>Аутентификация и авторизация: JWT, claims, политики, 401/403</td>
+              <td>Глава 17 (безопасность API)</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -343,7 +351,8 @@ dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080</code></pre>
 
       <p class="mt-4">
         Полный план с разделами каждой главы лежит в репозитории:
-        <code>BOOK_PLAN.md</code>. Перед каждой новой главой сверяемся с ним.
+        <code>BOOK_PLAN.md</code>. Требования, стек и матрица «требование → глава» —
+        в <code>REQUIREMENTS.md</code>. Перед каждой новой главой сверяемся с обоими.
       </p>
 
       <h2 id="legend">Легенда</h2>

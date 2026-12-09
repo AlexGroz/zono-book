@@ -21,4 +21,14 @@
     <PackageVersion Include="Microsoft.Extensions.Options" Version="8.0.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Logging (глава 1, 19)">
+    <PackageVersion Include="Serilog.AspNetCore" Version="8.0.3" />
+    <PackageVersion Include="Serilog.Sinks.Console" Version="6.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="Security (глава 17)">
+    <!-- Версия зарезервирована: подключение JWT Bearer начнётся в главе 17 -->
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.32" />
+  </ItemGroup>
+
 </Project>

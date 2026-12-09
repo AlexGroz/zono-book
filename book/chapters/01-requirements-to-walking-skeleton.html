@@ -1140,6 +1140,7 @@ public static class OrderEndpoints
         <div class="file-path">src/Zono.Api/Program.cs</div>
         <div class="code-wrap">
           <pre class="code"><code class="language-csharp">using System.Text.Json.Serialization;
+using Serilog;
 using Zono.Api.Endpoints;
 using Zono.Api.Errors;
 using Zono.Api.Serialization;
@@ -1147,6 +1148,13 @@ using Zono.Application;
 using Zono.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Структурное логирование: конфигурация в appsettings (секция Serilog),
+// код только подключает её. Уровни и sinks меняются без пересборки.
+builder.Host.UseSerilog((context, services, configuration) =&gt; configuration
+    .ReadFrom.Configuration(context.Configuration)
+    .ReadFrom.Services(services)
+    .Enrich.FromLogContext());
 
 // Enum'ы в JSON - строками: контракт читаемее и устойчивее к перестановке значений.
 // OrderId - плоской строкой, без обёртки {"value": ...}.
@@ -1165,6 +1173,9 @@ builder.Services.AddInfrastructure();
 
 var app = builder.Build();
 
+// Один структурный лог на HTTP-запрос: метод, путь, статус, длительность.
+app.UseSerilogRequestLogging();
+
 app.UseExceptionHandler();
 
 app.MapGet("/health", () =&gt; Results.Ok(new { status = "ok", service = "zono-api" }));
@@ -1174,6 +1185,67 @@ app.Run();
 
 /// &lt;summary&gt;Маркер для WebApplicationFactory в интеграционных тестах.&lt;/summary&gt;
 public partial class Program;</code></pre>
+        </div>
+
+        <h3>Логирование: Serilog</h3>
+
+        <p>
+          Встроенный <code>ILogger</code> в ASP.NET Core — это фасад, а провайдер вы выбираете сами.
+          Берём <strong>Serilog</strong> (самый распространённый вариант в .NET): он пишет
+          <em>структурные</em> сообщения — не склеенную строку, а шаблон с именованными полями.
+          Такие логи потом можно фильтровать и агрегировать по <code>OrderId</code> или
+          <code>Elapsed</code>, а не искать подстрокой.
+        </p>
+
+        <div class="file-path">src/Zono.Api/appsettings.json</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-json">{
+  "Serilog": {
+    "Using": [ "Serilog.Sinks.Console" ],
+    "MinimumLevel": {
+      "Default": "Information",
+      "Override": {
+        "Microsoft.AspNetCore": "Warning",
+        "Microsoft.Hosting.Lifetime": "Information",
+        "Zono": "Information"
+      }
+    },
+    "WriteTo": [
+      {
+        "Name": "Console",
+        "Args": {
+          "outputTemplate": "[{Timestamp:HH:mm:ss} {Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}"
+        }
+      }
+    ],
+    "Enrich": [ "FromLogContext" ]
+  },
+  "AllowedHosts": "*"
+}</code></pre>
+        </div>
+
+        <ul>
+          <li>уровни и sinks настраиваются <strong>конфигурацией</strong>, а не кодом: в проде
+            достаточно поменять <code>appsettings</code> (или env-переменные), не пересобирая;</li>
+          <li><code>UseSerilogRequestLogging()</code> даёт один лог на HTTP-запрос: метод, путь,
+            статус, длительность;</li>
+          <li>в сообщениях — только шаблоны: <code>_logger.LogInformation("Order {OrderId} projected", id)</code>,
+            а не <code>$"Order {id} projected"</code> (иначе структура теряется);</li>
+          <li>токены, пароли и PII в логи не попадают — это требование зафиксировано в
+            <code>REQUIREMENTS.md</code>;</li>
+          <li>enrichers (correlation id, версия, окружение) и sinks для прода добавляются
+            в главе 19 вместе с OpenTelemetry.</li>
+        </ul>
+
+        <div class="callout callout-tip">
+          <span class="callout-title">Проверка логирования вручную</span>
+          После <code>POST /api/orders</code> в консоли должна появиться строка
+          <code>[.. INF] Serilog.AspNetCore.RequestLoggingMiddleware: HTTP POST /api/orders responded 201 in .. ms</code>.
+          Обратите внимание на <code>SourceContext</code>: у request logging он
+          <code>Serilog.AspNetCore.RequestLoggingMiddleware</code>, поэтому override
+          <code>Microsoft.AspNetCore: Warning</code> его не глушит. Если выставить
+          <code>Serilog.AspNetCore: Warning</code> — строка исчезнет, и это первый симптом
+          «почему-то нет логов запросов».
         </div>
 
         <h2 id="s1-10">1.10 Тесты: что именно проверяем</h2>
@@ -1281,17 +1353,17 @@ public async Task Cancellation_token_is_honored_even_by_in_memory_adapter()
           <pre class="code"><code class="language-bash"># из корня репозитория
 dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080</code></pre>
         </div>
-        <p>В консоли должно быть ровно это (плюс предупреждение ASP.NET Core — оно нормально):</p>
+        <p>В консоли должен быть Serilog-вывод (шаблон задан в <code>appsettings.json</code>):</p>
         <div class="code-wrap">
-          <pre class="code"><code class="language-text">info: Microsoft.Hosting.Lifetime[14]
-      Now listening on: http://127.0.0.1:5080
-info: Microsoft.Hosting.Lifetime[0]
-      Application started. Press Ctrl+C to shut down.</code></pre>
+          <pre class="code"><code class="language-text">[11:52:18 INF] Microsoft.Hosting.Lifetime: Now listening on: http://127.0.0.1:5080
+[11:52:18 INF] Microsoft.Hosting.Lifetime: Application started. Press Ctrl+C to shut down.
+[11:52:18 INF] Microsoft.Hosting.Lifetime: Hosting environment: Production
+[11:53:15 INF] Serilog.AspNetCore.RequestLoggingMiddleware: HTTP POST /api/orders responded 201 in 49.3 ms</code></pre>
         </div>
         <p>
-          Признак проблемы — строки с <code>fail:</code>, <code>Unhandled exception</code> или
-          стектрейс в консоли. После успешного сценария (создание, чтение, подтверждение) в логе
-          не должно быть ошибок.
+          Признак проблемы — уровень <code>ERR</code>, уровень <code>FTL</code>, стектрейс или
+          отсутствие строки <code>HTTP ... responded ...</code> после запроса. После успешного
+          сценария в логе не должно быть ошибок.
         </p>
 
         <h3>Руками: отладчик</h3>

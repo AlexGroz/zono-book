@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Serilog;
 using Zono.Api.Endpoints;
 using Zono.Api.Errors;
 using Zono.Api.Serialization;
@@ -9,6 +10,13 @@ using Zono.Infrastructure;
 using Zono.Infrastructure.Queues;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Глава 1: структурное логирование. Конфигурация — в appsettings (секция Serilog),
+// код только подключает её. Уровни и sinks меняются без пересборки.
+builder.Host.UseSerilog((context, services, configuration) => configuration
+    .ReadFrom.Configuration(context.Configuration)
+    .ReadFrom.Services(services)
+    .Enrich.FromLogContext());
 
 // Enum'ы в JSON - строками: контракт читаемее и устойчивее к перестановке значений.
 // OrderId - плоской строкой, без обёртки {"value": ...}.
@@ -26,6 +34,9 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure();
 
 var app = builder.Build();
+
+// Один структурный лог на HTTP-запрос: метод, путь, статус, длительность.
+app.UseSerilogRequestLogging();
 
 app.UseExceptionHandler();
 
