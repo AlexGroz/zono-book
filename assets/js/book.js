@@ -91,7 +91,16 @@
         if (item.status === 'planned') {
           html += '<li><span class="' + classes + '" title="Глава ещё не написана">' + label + '</span></li>';
         } else {
-          html += '<li><a class="' + classes + '" href="' + (active === 'index.html' ? 'chapters/' : '') + item.file + '">' + label + '</a></li>';
+          var onIndex = active === 'index.html';
+          var href;
+
+          if (item.file === 'index.html') {
+            href = onIndex ? 'index.html' : '../index.html';
+          } else {
+            href = onIndex ? 'chapters/' + item.file : item.file;
+          }
+
+          html += '<li><a class="' + classes + '" href="' + href + '">' + label + '</a></li>';
         }
       });
     });
