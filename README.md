@@ -1,5 +1,8 @@
 # Zono — книга-практикум по enterprise .NET
 
+**Сайт книги:** https://alexgroz.github.io/
+**Репозиторий:** https://github.com/AlexGroz/alexgroz.github.io
+
 Репозиторий содержит две связанные вещи:
 
 1. **Книгу** — `book/index.html` (Bootstrap, без сборки: открывается в браузере).
@@ -69,6 +72,25 @@ python3 scripts/check-links.py   # локальные ссылки и оглав
 `GET /health`, `POST /api/orders`, `GET /api/orders/{id}`, `POST /api/orders/{id}/confirm`,
 `POST /api/orders/{id}/cancel`, `GET /api/orders?status=&limit=`, `GET /api/orders/latest`,
 `GET /api/orders/export` (CSV), `GET /internal/diagnostics` (счётчики, очередь, аудит-буфер).
+
+## Публикация книги на GitHub Pages
+
+Сайт: https://alexgroz.github.io/ — обслуживается из ветки `gh-pages`
+(в корне ветки лежит содержимое `book/`, плюс `.nojekyll`, чтобы GitHub не прогонял Jekyll).
+
+```bash
+./scripts/publish-book.sh      # пересобрать gh-pages из текущего book/ и запушить
+```
+
+Почему не GitHub Actions: для пуша файлов из `.github/workflows/` у токена нужен scope
+`workflow`. Готовый workflow лежит в `scripts/github/pages-workflow.yml` — как только
+scope добавлен, его можно скопировать в `.github/workflows/pages.yml` и включить автодеплой:
+
+```bash
+mkdir -p .github/workflows
+cp scripts/github/pages-workflow.yml .github/workflows/pages.yml
+git add . && git commit -m "ci: auto-deploy book" && git push
+```
 
 ## Требования
 
