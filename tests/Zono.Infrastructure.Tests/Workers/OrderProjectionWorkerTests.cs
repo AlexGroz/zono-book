@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Zono.Core.Concurrency;
+using Zono.Core.Diagnostics;
 using Zono.Core.Indexing;
 using Zono.Domain.Ordering;
 using Zono.Infrastructure.Queues;
@@ -20,12 +22,21 @@ public sealed class OrderProjectionWorkerTests
         1,
         1);
 
+    private static OrderProjectionWorker CreateWorker(
+        InMemoryOrderProjectionQueue queue,
+        InMemoryOrderReadModel readModel,
+        MetricsCounter metrics,
+        SpscRingBuffer<AuditRecord> audit) =>
+        new(queue, readModel, metrics, audit, new SequenceGenerator(), NullLogger<OrderProjectionWorker>.Instance);
+
     [Fact]
     public async Task Worker_projects_every_snapshot_and_stops_without_errors()
     {
         var queue = new InMemoryOrderProjectionQueue(capacity: 64);
         var readModel = new InMemoryOrderReadModel();
-        var worker = new OrderProjectionWorker(queue, readModel, NullLogger<OrderProjectionWorker>.Instance);
+        var metrics = new MetricsCounter();
+        var audit = new SpscRingBuffer<AuditRecord>(64);
+        var worker = CreateWorker(queue, readModel, metrics, audit);
 
         await worker.StartAsync(CancellationToken.None);
 
@@ -43,6 +54,33 @@ public sealed class OrderProjectionWorkerTests
 
         var latest = await readModel.GetLatestAsync(10, CancellationToken.None);
         Assert.Equal(5, latest.Count);
+        Assert.Equal(5, metrics.Indexed);
+        Assert.Equal(0, metrics.Dropped);
+        Assert.Equal(5, audit.Count);
+    }
+
+    [Fact]
+    public async Task Worker_counts_dropped_records_when_audit_buffer_is_full()
+    {
+        var queue = new InMemoryOrderProjectionQueue(capacity: 64);
+        var readModel = new InMemoryOrderReadModel();
+        var metrics = new MetricsCounter();
+        var audit = new SpscRingBuffer<AuditRecord>(2); // намеренно крошечный, без consumer
+        var worker = CreateWorker(queue, readModel, metrics, audit);
+
+        await worker.StartAsync(CancellationToken.None);
+
+        for (var i = 0; i < 4; i++)
+        {
+            await queue.EnqueueAsync(Snapshot(i), CancellationToken.None);
+        }
+
+        await WaitUntilAsync(() => Task.FromResult(metrics.Indexed == 4), TimeSpan.FromSeconds(5));
+        await worker.StopAsync(CancellationToken.None);
+        worker.Dispose();
+
+        Assert.Equal(2, audit.Count);
+        Assert.Equal(2, metrics.Dropped);
     }
 
     [Fact]
@@ -50,7 +88,7 @@ public sealed class OrderProjectionWorkerTests
     {
         var queue = new InMemoryOrderProjectionQueue(capacity: 8);
         var readModel = new InMemoryOrderReadModel();
-        var worker = new OrderProjectionWorker(queue, readModel, NullLogger<OrderProjectionWorker>.Instance);
+        var worker = CreateWorker(queue, readModel, new MetricsCounter(), new SpscRingBuffer<AuditRecord>(8));
 
         using var cts = new CancellationTokenSource();
         await worker.StartAsync(cts.Token);

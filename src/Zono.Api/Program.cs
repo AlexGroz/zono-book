@@ -3,7 +3,10 @@ using Zono.Api.Endpoints;
 using Zono.Api.Errors;
 using Zono.Api.Serialization;
 using Zono.Application;
+using Zono.Core.Concurrency;
+using Zono.Core.Diagnostics;
 using Zono.Infrastructure;
+using Zono.Infrastructure.Queues;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -28,6 +31,17 @@ app.UseExceptionHandler();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "zono-api" }));
 app.MapOrderEndpoints();
+
+// Глава 5: снимок lock-free счётчиков, глубина очереди проекции и заполнение аудит-буфера.
+app.MapGet("/internal/diagnostics", (
+    MetricsCounter metrics,
+    InMemoryOrderProjectionQueue queue,
+    SpscRingBuffer<AuditRecord> auditBuffer) => Results.Ok(new
+{
+    metrics = metrics.Snapshot(),
+    projectionQueue = new { depth = queue.Count, capacity = queue.Capacity },
+    auditBuffer = new { depth = auditBuffer.Count, capacity = auditBuffer.Capacity },
+}));
 
 app.Run();
 

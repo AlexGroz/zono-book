@@ -37,11 +37,21 @@ public sealed class OrderIndexConcurrencyTests
         {
             while (!stop.IsCancellationRequested)
             {
+                // ВАЖНО: каждый вызов читает свой снимок. Нельзя строить инварианты
+                // "между" двумя вызовами - между ними писатель уже мог опубликовать новый снимок.
                 var pending = index.ByStatus(OrderStatus.Pending);
-                var latest = index.Latest(10);
+                foreach (var snapshot in pending)
+                {
+                    Assert.Equal(OrderStatus.Pending, snapshot.Status);
+                }
 
-                // Снимок согласован: топ-N не может быть больше корзины статуса.
-                Assert.True(pending.Count >= latest.Count);
+                var latest = index.Latest(10);
+                Assert.True(latest.Count <= 10);
+                foreach (var snapshot in latest)
+                {
+                    Assert.Equal(OrderStatus.Pending, snapshot.Status);
+                    Assert.Equal(1, snapshot.LineCount);
+                }
             }
         })).ToArray();
 
