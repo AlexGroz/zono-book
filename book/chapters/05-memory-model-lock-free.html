@@ -609,6 +609,33 @@ PASS: chapter 5 is green (lock-free counters, SPSC audit pipeline, diagnostics)<
           <li>После 20 заказов <code>/internal/diagnostics</code>: <code>indexed=20</code>, <code>dropped=0</code>, <code>flushed=20</code>.</li>
         </ul>
 
+        <h2 id="s5-git">Git: что и когда коммитить</h2>
+
+        <p>Последняя глава части: после неё уместно поставить тег (scope <code>ch05</code>):</p>
+        <ol>
+          <li><strong>Примитивы:</strong> <code>feat(ch05): add lock-free counters and spsc ring buffer</code>.</li>
+          <li><strong>Интеграция:</strong> <code>feat(ch05): wire audit pipeline and diagnostics endpoint</code>.</li>
+          <li><strong>Доказательства + зелёная проверка:</strong>
+            <code>test(ch05): verify spsc delivers everything in order</code>, затем <code>git push</code>.</li>
+          <li><strong>Тег части:</strong>
+            <code>git tag -a v0.1-part1 -m "Part I complete: platform core"</code> и
+            <code>git push origin v0.1-part1</code>.</li>
+        </ol>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">git log --oneline --graph -20        # вся часть I как читаемая история
+git tag -a v0.1-part1 -m "Part I complete: platform core"
+git push origin v0.1-part1
+
+git diff --stat solution -- src      # что осталось отличным от эталона</code></pre>
+        </div>
+
+        <div class="callout callout-tip">
+          <span class="callout-title">Зачем тег</span>
+          Через десять глав захочется вернуться к состоянию «платформа готова». Тег
+          <code>v0.1-part1</code> — это точка в истории, а не «где-то в коммитах».
+        </div>
+
         <h2 id="s5-8">5.8 Вопросы для самопроверки и итог части I</h2>
 
         <details class="interview">

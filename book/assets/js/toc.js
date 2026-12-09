@@ -8,6 +8,12 @@ window.ZONO_TOC = [
     ]
   },
   {
+    part: 'Инструменты',
+    items: [
+      { n: 'git', title: 'Git-ритм: коммиты и проверки', file: '00-git-workflow.html', status: 'done' }
+    ]
+  },
+  {
     part: 'Часть I. Платформа: цена решений',
     items: [
       { n: 1, title: 'От требований к walking skeleton', file: '01-requirements-to-walking-skeleton.html', status: 'done' },

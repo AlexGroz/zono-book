@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="ru" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Git-ритм: как мы ведём репозиторий — Zono</title>
+  <meta name="description" content="Ритм коммитов, Conventional Commits, ветки main/solution/my-work, что смотреть в истории и как сверить код с эталоном.">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css" rel="stylesheet">
+  <link href="../assets/css/book.css" rel="stylesheet">
+</head>
+<body data-chapter="chgit">
+  <aside class="book-sidebar">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <a class="book-brand" href="../index.html">Zono<span>.</span>book</a>
+      <button id="theme-toggle" class="btn btn-sm btn-outline-secondary" type="button" aria-label="Сменить тему">
+        <i id="theme-icon" class="bi bi-moon-stars"></i>
+      </button>
+    </div>
+    <div class="mb-3">
+      <div class="d-flex justify-content-between small text-secondary">
+        <span>Прогресс</span><span>git</span>
+      </div>
+      <div class="progress chapter-progress" role="progressbar" aria-label="Прогресс">
+        <div id="chapter-bar" class="progress-bar bg-success" style="width: 8%"></div>
+      </div>
+      <button id="mark-chapter" class="btn btn-sm btn-outline-success w-100 mt-2" type="button"></button>
+    </div>
+    <nav aria-label="Оглавление книги"><ul id="book-nav" class="book-toc"></ul></nav>
+  </aside>
+
+  <main class="book-main">
+    <div class="book-content">
+      <div class="chapter-kicker mb-2">Инструменты · Git</div>
+      <h1>Git-ритм: как мы ведём репозиторий</h1>
+      <p class="lead">
+        Код без истории — это код без объяснений. В этой книге Git используется так же, как
+        в команде: маленькие коммиты после каждого логического шага, осмысленные сообщения,
+        рабочая ветка, сверка с эталоном перед сдачей главы.
+      </p>
+
+      <div class="row g-3 my-4">
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Цель</span>
+            <p class="mb-0 mt-1">Освоить рабочий ритм Git: когда коммитить, что писать в сообщении,
+              что смотреть в истории и как откатиться, не потеряв работу.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Что делаем</span>
+            <p class="mb-0 mt-1">Настраиваем ветки <code>main</code>/<code>solution</code>/<code>my-work</code>,
+              договориваемся о Conventional Commits и разбираем команды, которые реально нужны каждый день.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Зачем именно сейчас</span>
+            <p class="mb-0 mt-1">Репозиторий — скелет: вы пишете код по главам. Без ритма коммитов
+              невозможно ни откатиться, ни сравнить себя с эталоном, ни показать историю на ревью.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Как проверяем</span>
+            <p class="mb-0 mt-1">Чек-лист «глава сдана»: чистый <code>git status</code>, читаемый
+              <code>git log</code>, коммит запушен в свою ветку.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="chapter-inline-toc callout callout-tip">
+        <span class="callout-title">Содержание страницы</span>
+        <div id="chapter-toc"></div>
+      </div>
+
+      <article id="chapter-body">
+        <h2 id="s-git-1">Ветки: main, solution, my-work</h2>
+
+        <p>
+          В репозитории три роли веток, и путать их — самая частая проблема новичков:
+        </p>
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Ветка</th><th>Что там</th><th>Что с ней делаем</th></tr></thead>
+            <tbody>
+              <tr><td><code>main</code></td><td>скелет: проект собирается, реализация в заглушках</td><td>только читаем и обновляем через <code>git pull</code></td></tr>
+              <tr><td><code>solution</code></td><td>эталон: полная реализация, 84 зелёных теста</td><td>сверяемся (<code>git diff</code>), берём отдельные файлы</td></tr>
+              <tr><td><code>my-work</code></td><td>ваш код по главам</td><td>коммитим и пушим сюда</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">git switch main
+git pull
+
+git switch -c my-work          # один раз, в начале
+git push -u origin my-work     # чтобы ветка появилась на сервере
+
+git branch -vv                 # где я и что отслеживается
+git switch -c ch05-lock-free   # (по желанию) отдельная ветка под главу</code></pre>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Правило</span>
+          В <code>main</code> и <code>solution</code> напрямую не пушим. Вся работа — в своей ветке.
+          Если хочется отдельную ветку на каждую главу — это нормально и даже удобнее для ревью:
+          <code>ch01-skeleton</code>, <code>ch02-index</code>, …
+        </div>
+
+        <h2 id="s-git-2">Ритм главы: когда коммитить</h2>
+
+        <p>
+          Коммит — это не «сохранение файла», а <strong>логически завершённый шаг</strong>.
+          В каждой главе есть 2–4 естественные точки:
+        </p>
+        <ol>
+          <li><strong>Каркас.</strong> Появились типы и компилируется сборка (пусть с заглушками).</li>
+          <li><strong>Логика.</strong> Реализован один слой или один класс — и его тесты зелёные.</li>
+          <li><strong>Интеграция.</strong> Слой подключён к API/DI, HTTP-сценарий работает.</li>
+          <li><strong>Сдача главы.</strong> <code>scripts/check-chapter-NN.sh</code> — PASS, документация обновлена.</li>
+        </ol>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash"># перед каждым коммитом — 10 секунд внимания
+git status                 # что вообще изменилось (и не попало ли лишнее)
+git diff                   # что именно изменилось в коде
+git add -p src/Zono.Domain # выбираем куски осознанно (p = по частям)
+git diff --staged          # то, что уйдёт в коммит
+git commit -m "feat(ch01): add money value object with currency validation"
+git push                   # после зелёной проверки, не после каждой строки</code></pre>
+        </div>
+
+        <div class="callout callout-tip">
+          <span class="callout-title">Почему маленькие коммиты</span>
+          Маленький коммит легко откатить, легко ревьюить и он объясняет ход мысли. Коммит
+          «сделал всё» невозможно ни проверить, ни откатить частично — а на ревью он выглядит
+          как «я не знаю, что тут важно».
+        </div>
+        <h2 id="s-git-3">Сообщения коммитов: Conventional Commits</h2>
+
+        <p>
+          Формат один на весь проект: <code>type(scope): summary</code>. Заголовок — в императиве
+          («add», а не «added»), до 72 символов, без точки. Детали — в теле через пустую строку.
+        </p>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Тип</th><th>Когда</th><th>Пример</th></tr></thead>
+            <tbody>
+              <tr><td><code>feat</code></td><td>новая функциональность</td><td><code>feat(ch02): add order index with status buckets</code></td></tr>
+              <tr><td><code>fix</code></td><td>исправление поведения</td><td><code>fix(ch02): move order between status buckets on upsert</code></td></tr>
+              <tr><td><code>test</code></td><td>только тесты</td><td><code>test(ch02): assert top-k uses fewer comparisons than sort</code></td></tr>
+              <tr><td><code>refactor</code></td><td>без изменения поведения</td><td><code>refactor(ch03): make money a readonly struct</code></td></tr>
+              <tr><td><code>perf</code></td><td>оптимизация</td><td><code>perf(ch03): format CSV rows without allocations</code></td></tr>
+              <tr><td><code>docs</code></td><td>документация, книга</td><td><code>docs(book): explain status transition model</code></td></tr>
+              <tr><td><code>chore</code></td><td>сборка, зависимости, конфиги</td><td><code>chore: bump Serilog.AspNetCore to 8.0.3</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Пример сообщения с телом — когда нужно объяснить «почему»:</p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-text">fix(ch02): keep previous status in the index
+
+Upsert read the status from the mutable aggregate, which had already
+changed, so the old bucket kept a phantom entry. The index now stores
+the status it actually indexed.
+
+Refs: chapter 2, section 2.5</code></pre>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Плохие сообщения</span>
+          <code>update</code>, <code>fix</code>, <code>wip</code>, <code>asdf</code>, <code>changes</code>.
+          По такой истории невозможно ни найти, когда сломалось, ни собрать changelog, ни объяснить
+          ревьюеру, что происходит.
+        </div>
+
+        <h2 id="s-git-4">Что смотреть до и после коммита</h2>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Команда</th><th>Зачем</th><th>Что должно быть в выводе</th></tr></thead>
+            <tbody>
+              <tr><td><code>git status</code></td><td>что изменено и что попало в индекс</td><td>только ваши файлы, без <code>bin/</code> и <code>obj/</code></td></tr>
+              <tr><td><code>git diff</code></td><td>построчный просмотр изменений</td><td>ровно то, что вы хотели изменить</td></tr>
+              <tr><td><code>git diff --staged</code></td><td>что именно уйдёт в коммит</td><td>без случайных файлов</td></tr>
+              <tr><td><code>git log --oneline -5</code></td><td>стиль истории</td><td>читаемые сообщения, как у соседей по проекту</td></tr>
+              <tr><td><code>git show --stat HEAD</code></td><td>состав последнего коммита</td><td>ожидаемые файлы и объём</td></tr>
+              <tr><td><code>git log --oneline --graph</code></td><td>ветвление и слияния</td><td>понятная структура</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="s-git-5">Сверка с эталоном: diff, checkout, restore</h2>
+
+        <p>
+          Ветка <code>solution</code> — это готовый код. С ней работают двумя способами:
+          <em>посмотреть разницу</em> и <em>взять файл целиком</em>, если совсем застряли.
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash"># что отличается в моём файле от эталона
+git diff solution -- src/Zono.Domain/Ordering/Order.cs
+
+# только список файлов, где есть отличия от эталона
+git diff --name-status solution -- src
+
+# взять один файл из эталона (осознанно, не «всё сразу»)
+git checkout solution -- src/Zono.Core/Indexing/OrderIndex.cs
+git diff --staged          # посмотреть, что взяли
+
+# вернуть файл к состоянию последнего коммита (до коммита)
+git restore src/Zono.Domain/Ordering/Order.cs
+
+# убрать файл из индекса, оставив изменения
+git restore --staged src/Zono.Domain/Ordering/Order.cs</code></pre>
+        </div>
+
+        <div class="callout callout-tip">
+          <span class="callout-title">Как использовать эталон правильно</span>
+          Сначала посмотрите <code>git diff</code> — чем ваш подход отличается и почему. Если ваш
+          вариант проходит тесты, он правильный. <code>git checkout solution -- файл</code> —
+          аварийный выход, а не основной способ: так не научишься.
+        </div>
+
+        <h2 id="s-git-6">Push и Pull Request</h2>
+
+        <p>
+          Push — это «опубликовать свою работу», а не «сохранить». Поэтому пушим, когда проверка
+          главы зелёная, и в свою ветку.
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">git push                      # в свою ветку (upstream уже настроен)
+git push -u origin my-work    # первый раз
+
+# посмотреть, что уйдёт на сервер, до push
+git log origin/my-work..HEAD --oneline
+git diff origin/my-work..HEAD --stat</code></pre>
+        </div>
+
+        <p>Если работаете через Pull Request (даже сами с собой — это тренировка ревью):</p>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-text">feat(ch02): add in-memory order index
+
+Что: OrderIndex с доступом по id, вторичным индексом по статусу и top-N через PriorityQueue.
+Зачем: запросы «список по статусу» и «последние N» без полного перебора.
+Как проверить:
+  dotnet test
+  ./scripts/check-chapter-02.sh
+  Postman → папка «Глава 2»
+
+Чек-лист:
+  [x] сборка без предупреждений
+  [x] тесты зелёные
+  [x] ручная проверка (консоль/отладчик/Postman)
+  [x] коммиты атомарные, сообщения по Conventional Commits</code></pre>
+        </div>
+
+        <h2 id="s-git-7">Что не коммитим</h2>
+        <ul>
+          <li><code>bin/</code>, <code>obj/</code>, <code>TestResults/</code>, артефакты бенчмарков;</li>
+          <li>секреты: токены, <code>.env</code>, ключи подписи JWT, строки подключения с паролями;</li>
+          <li>локальные настройки IDE (<code>.vs/</code>, <code>.idea/</code>, <code>*.user</code>);</li>
+          <li>большие бинарники и дампы.</li>
+        </ul>
+        <p>
+          В репозитории есть <code>.gitignore</code>. Если случайно добавили секрет — недостаточно
+          удалить файл новым коммитом: он останется в истории. Правильно: отозвать/перевыпустить
+          секрет и почистить историю (или считать секрет скомпрометированным).
+        </p>
+
+        <h2 id="s-git-8">Если что-то сломалось</h2>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Ситуация</th><th>Команда</th></tr></thead>
+            <tbody>
+              <tr><td>испортил файл, но не коммитил</td><td><code>git restore &lt;файл&gt;</code></td></tr>
+              <tr><td>добавил лишнее в индекс</td><td><code>git restore --staged &lt;файл&gt;</code></td></tr>
+              <tr><td>нужно срочно переключиться, работа не готова</td><td><code>git stash push -m "wip ch03"</code> → <code>git stash pop</code></td></tr>
+              <tr><td>плохой коммит уже в истории</td><td><code>git revert &lt;sha&gt;</code> (создаёт обратный коммит)</td></tr>
+              <tr><td>исправить сообщение последнего коммита</td><td><code>git commit --amend</code> (только если не пушили)</td></tr>
+              <tr><td>«я всё потерял»</td><td><code>git reflog</code> → найти sha → <code>git switch -c rescue &lt;sha&gt;</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">reset --hard</span>
+          В главах он не используется: слишком легко потерять несохранённую работу.
+          Если очень нужно — сначала <code>git stash</code> или коммит в отдельную ветку.
+        </div>
+
+        <h2 id="s-git-9">Чек-лист «глава сдана»</h2>
+        <ul class="checklist">
+          <li><code>git status</code> чистый (или остались только осознанные изменения).</li>
+          <li><code>git log --oneline -5</code> читается: тип, scope, понятное описание.</li>
+          <li>Коммиты атомарные: «каркас», «логика», «интеграция», «проверка» — отдельно.</li>
+          <li>Ветка запушена (<code>git log origin/my-work..HEAD</code> пуст).</li>
+          <li><code>git diff solution -- &lt;ваш файл&gt;</code> просмотрен: отличия объяснимы.</li>
+          <li>Ни один секрет и ни один файл из <code>bin/</code>/<code>obj/</code> не попал в историю.</li>
+        </ul>
+
+        <h2 id="s-git-10">Вопросы для самопроверки</h2>
+
+        <details class="interview">
+          <summary>Почему коммит лучше делать до запуска проверки, а push — после?</summary>
+          <p>
+            Коммит фиксирует состояние, к которому можно вернуться, если проверка покажет проблему.
+            Push публикует работу: отправлять туда заведомо красное — значит ломать общую ветку
+            и мешать другим (и CI).
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Чем <code>git diff</code> отличается от <code>git diff --staged</code>?</summary>
+          <p>
+            <code>diff</code> — изменения в рабочем дереве относительно индекса;
+            <code>--staged</code> — то, что уже в индексе и попадёт в следующий коммит.
+            Перед коммитом полезно смотреть оба: первый показывает, что вы не забыли добавить,
+            второй — что не добавили лишнего.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Зачем <code>scope</code> в сообщении коммита?</summary>
+          <p>
+            Scope (глава, слой, модуль) позволяет фильтровать историю: <code>git log --grep="ch02"</code>
+            покажет всё по второй главе. Это же удобно для changelog и для ревьюера.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary><code>revert</code> и <code>reset</code> — в чём разница?</summary>
+          <p>
+            <code>revert</code> создаёт новый коммит, отменяющий изменения, — история сохраняется,
+            безопасно для запушенных веток. <code>reset</code> переписывает историю (перемещает
+            указатель ветки) — допустим только локально и до push.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Что делать, если секрет уже попал в коммит?</summary>
+          <p>
+            Считать его скомпрометированным и перевыпустить. Удаление файла новым коммитом
+            не помогает: секрет остаётся в истории и в клонах. Дальше — очистка истории
+            (<code>git filter-repo</code>) и уведомление команды.
+          </p>
+        </details>
+
+      </article>
+
+      <div class="chapter-nav">
+        <a class="btn btn-outline-secondary" href="../index.html">
+          <i class="bi bi-arrow-left me-1"></i>Оглавление
+        </a>
+        <a class="btn btn-primary" href="01-requirements-to-walking-skeleton.html">
+          Глава 1. Walking skeleton<i class="bi bi-arrow-right ms-1"></i>
+        </a>
+      </div>
+    </div>
+  </main>
+
+  <button id="nav-toggle" class="btn btn-primary nav-toggle" type="button" aria-label="Открыть меню">
+    <i class="bi bi-list fs-5"></i>
+  </button>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/json.min.js"></script>
+  <script src="../assets/js/toc.js"></script>
+  <script src="../assets/js/book.js"></script>
+</body>
+</html>

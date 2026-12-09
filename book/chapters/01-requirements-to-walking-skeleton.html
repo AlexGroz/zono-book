@@ -1594,6 +1594,41 @@ PASS: chapter 1 is green (build, tests, HTTP contract)</code></pre>
           <li>В ответе нет обёртки <code>{"value": ...}</code> вокруг id.</li>
         </ul>
 
+        <h2 id="s1-git">Git: что и когда коммитить</h2>
+
+        <p>
+          Три естественные точки коммита в этой главе. Сообщения — по Conventional Commits,
+          с scope <code>ch01</code>:
+        </p>
+        <ol>
+          <li><strong>Домен готов и его тесты зелёные:</strong>
+            <code>feat(ch01): add order aggregate with invariants</code>.</li>
+          <li><strong>Сценарии, порты и адаптер:</strong>
+            <code>feat(ch01): wire order service and in-memory repository</code>.</li>
+          <li><strong>HTTP-граница и зелёная проверка:</strong>
+            <code>feat(ch01): expose orders api with problem details</code>,
+            затем <code>git push</code> в свою ветку.</li>
+        </ol>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">git status                     # только ваши файлы, без bin/obj
+git diff                       # что именно поменяли
+git add -A &amp;&amp; git diff --staged # что уйдёт в коммит
+git commit -m "feat(ch01): add order aggregate with invariants"
+git log --oneline -5           # история читается?
+
+git diff solution -- src/Zono.Domain/Ordering/Order.cs   # сверка с эталоном
+git show --stat HEAD                                     # состав коммита</code></pre>
+        </div>
+
+        <div class="callout callout-tip">
+          <span class="callout-title">Что смотреть в истории после главы</span>
+          <code>git log --oneline --graph</code> — ваша ветка должна выглядеть как последовательность
+          маленьких осмысленных шагов, а не как один коммит «сделал главу». Перед push полезно
+          посмотреть <code>git log origin/my-work..HEAD --oneline</code>: ровно это уйдёт на сервер.
+          Полные правила — на странице <a href="00-git-workflow.html">«Git-ритм»</a>.
+        </div>
+
         <h2 id="s1-12">1.12 Вопросы для самопроверки</h2>
 
         <details class="interview">

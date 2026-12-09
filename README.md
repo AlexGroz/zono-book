@@ -138,6 +138,21 @@ cp scripts/github/pages-workflow.yml .github/workflows/pages.yml
 git add . && git commit -m "ci: auto-deploy book" && git push
 ```
 
+## Git-ритм
+
+Git в книге — не «сохранить файлы», а рабочий процесс: страница
+[`book/chapters/00-git-workflow.html`](book/chapters/00-git-workflow.html) (и блок «Git: что и
+когда коммитить» в каждой главе) объясняет:
+
+- ветки `main` (скелет), `solution` (эталон), `my-work` (ваша работа);
+- 2–4 точки коммита на главу и правило «push — после зелёной проверки»;
+- Conventional Commits: `feat(ch02): add order index with status buckets`;
+- что смотреть до коммита (`status`, `diff`, `diff --staged`) и после (`show --stat`, `log --graph`);
+- как сверить свой файл с эталоном: `git diff solution -- <файл>`;
+- что не коммитить, как откатиться (`restore`/`revert`/`stash`/`reflog`) и как оформить PR.
+
+Требования к Git зафиксированы в [`REQUIREMENTS.md`](REQUIREMENTS.md) (раздел 9).
+
 ## Ручная проверка (как на работе)
 
 Кроме автоскриптов, каждая глава проверяется руками — так, как это делает программист:
