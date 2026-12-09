@@ -28,4 +28,16 @@ git subtree split --prefix book -b "$BRANCH" >/dev/null
 echo "== пушу в $REMOTE:gh-pages"
 git push "$REMOTE" "$BRANCH:gh-pages" --force 2>&1 | tail -3
 
-echo "PASS: книга опубликована -> https://alexgroz.github.io/"
+REMOTE_URL="$(git remote get-url "$REMOTE")"
+REPO_PATH="${REMOTE_URL%.git}"
+REPO_PATH="${REPO_PATH#https://github.com/}"
+OWNER="$(echo "${REPO_PATH%%/*}" | tr '[:upper:]' '[:lower:]')"
+REPO="$(echo "${REPO_PATH##*/}" | tr '[:upper:]' '[:lower:]')"
+
+if [ "$REPO" = "$OWNER.github.io" ]; then
+  SITE="https://$OWNER.github.io/"
+else
+  SITE="https://$OWNER.github.io/$REPO/"
+fi
+
+echo "PASS: книга опубликована -> $SITE"

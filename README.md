@@ -1,7 +1,9 @@
 # Zono — книга-практикум по enterprise .NET
 
-**Сайт книги:** https://alexgroz.github.io/
-**Репозиторий:** https://github.com/AlexGroz/alexgroz.github.io
+**Сайт книги:** https://alexgroz.github.io/zono-book/
+**Репозиторий:** https://github.com/AlexGroz/zono-book
+
+Рядом живёт вторая книга: https://alexgroz.github.io/dotnet-backend-book/
 
 Репозиторий содержит две связанные вещи:
 
@@ -75,8 +77,9 @@ python3 scripts/check-links.py   # локальные ссылки и оглав
 
 ## Публикация книги на GitHub Pages
 
-Сайт: https://alexgroz.github.io/ — обслуживается из ветки `gh-pages`
+Сайт: https://alexgroz.github.io/zono-book/ — обслуживается из ветки `gh-pages`
 (в корне ветки лежит содержимое `book/`, плюс `.nojekyll`, чтобы GitHub не прогонял Jekyll).
+Это project site: рядом с книгой `dotnet-backend-book`, а не в корне домена.
 
 ```bash
 ./scripts/publish-book.sh      # пересобрать gh-pages из текущего book/ и запушить
