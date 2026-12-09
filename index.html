@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="ru" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zono — книга-практикум по enterprise .NET</title>
+  <meta name="description" content="Пошаговая книга-практикум: строим сервис заказов Zono на .NET 8, разбирая структуры данных, память, конкурентность, DDD, PostgreSQL, Kafka, CQRS, Polly и system design.">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css" rel="stylesheet">
+  <link href="assets/css/book.css" rel="stylesheet">
+</head>
+<body>
+  <aside class="book-sidebar">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <a class="book-brand" href="index.html">Zono<span>.</span>book</a>
+      <button id="theme-toggle" class="btn btn-sm btn-outline-secondary" type="button" aria-label="Сменить тему">
+        <i id="theme-icon" class="bi bi-moon-stars"></i>
+      </button>
+    </div>
+    <nav aria-label="Оглавление книги"><ul id="book-nav" class="book-toc"></ul></nav>
+  </aside>
+
+  <main class="book-main">
+    <div class="book-content">
+      <section class="hero mb-5">
+        <div class="chapter-kicker mb-2">Практикум · .NET 8 · C# 12</div>
+        <h1 class="display-5 mb-3">Zono: enterprise-код на .NET на практике</h1>
+        <p class="lead mb-4">
+          Одна книга — один работающий сервис. Мы шаг за шагом собираем приём и обработку
+          заказов маркетплейса: от требований и домена до PostgreSQL, Kafka, Polly и
+          оценки ресурсов. Каждая глава заканчивается проверкой, которую можно запустить.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+          <span class="badge badge-soft">5 глав готово</span>
+          <span class="badge badge-soft">84 unit-теста</span>
+          <span class="badge badge-soft">код компилируется и проверен</span>
+          <span class="badge badge-soft">git-коммит на главу</span>
+        </div>
+      </section>
+
+      <div class="row g-3 mb-5">
+        <div class="col-md-4">
+          <div class="meta-card">
+            <span class="meta-label">Что внутри</span>
+            <p class="mb-0 mt-1">Структуры данных и big O, стек/куча/GC, примитивы синхронизации,
+              lock-free и модель памяти — на коде, который реально работает.</p>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="meta-card">
+            <span class="meta-label">Куда идём</span>
+            <p class="mb-0 mt-1">DDD и SOLID, PostgreSQL + Dapper, оптимистичная блокировка,
+              CQRS + MediatR, Polly, Kafka, outbox, наблюдаемость и system design.</p>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="meta-card">
+            <span class="meta-label">Как проверяем</span>
+            <p class="mb-0 mt-1">В конце главы — скрипт <code>scripts/check-chapter-NN.sh</code>:
+              сборка без предупреждений, тесты и живой HTTP-сценарий через <code>curl</code>.</p>
+          </div>
+        </div>
+      </div>
+      <h2 id="how-to-read">Как читать книгу</h2>
+      <p>
+        Каждая глава устроена одинаково, и это не формальность: сначала вы понимаете
+        <em>зачем</em>, потом пишете код, потом проверяете. Такой цикл важен и в интервью —
+        там ценят не «знаю про lock-free», а «могу объяснить, когда это оправдано».
+      </p>
+
+      <div class="row g-3 mb-4">
+        <div class="col-md-6">
+          <div class="callout callout-goal mb-0">
+            <span class="callout-title">Цель главы</span>
+            Чему научимся и какой пункт требований закрываем.
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="callout callout-what mb-0">
+            <span class="callout-title">Что делаем</span>
+            Список артефактов: файлы, тесты, эндпоинты, скрипт проверки.
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="callout callout-why mb-0">
+            <span class="callout-title">Зачем именно сейчас</span>
+            Почему тема стоит после предыдущей и до следующей.
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="callout callout-check mb-0">
+            <span class="callout-title">Проверка</span>
+            Команда, ожидаемый вывод и чек-лист, если полная проверка недоступна.
+          </div>
+        </div>
+      </div>
+
+      <h3 id="workflow">Рабочий цикл</h3>
+      <ol>
+        <li>Откройте главу, прочитайте «Цель» и «Зачем именно сейчас».</li>
+        <li>Пишите код по разделам (в книге — точные пути файлов и полные листинги).</li>
+        <li>Запустите проверку главы. Красная проверка = дальше идти нельзя: следующая глава опирается на эту.</li>
+        <li>Отметьте главу пройденной кнопкой в меню — прогресс хранится в браузере (localStorage).</li>
+      </ol>
+
+      <div class="callout callout-tip">
+        <span class="callout-title">Код книги = код репозитория</span>
+        Все листинги взяты из рабочего решения: оно собирается без предупреждений
+        (<code>TreatWarningsAsErrors</code>) и проходит тесты. Каждая глава — отдельный коммит,
+        поэтому историю можно смотреть через <code>git log --oneline</code>.
+      </div>
+
+      <h2 id="requirements">Требования интервью → где закрываем</h2>
+      <p>
+        Книга собрана под конкретный список требований: внутреннее устройство структур данных,
+        конкурентность, архитектура, алгоритмы, базы данных. Вот карта покрытия.
+      </p>
+
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered book-table align-middle">
+          <thead>
+            <tr><th>Требование</th><th>Где закрываем</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Стандартные структуры данных, их поведение и сложность</td>
+              <td>Глава 2 (индекс, top-N, сравнения вместо секундомера), глава 24 (индексы БД)</td>
+            </tr>
+            <tr>
+              <td>Потокобезопасные структуры данных</td>
+              <td>Глава 4 (<code>ConcurrentDictionary</code>, <code>Channel</code>, copy-on-write)</td>
+            </tr>
+            <tr>
+              <td>Примитивы синхронизации</td>
+              <td>Глава 4 (<code>lock</code>, <code>Monitor</code>, <code>SemaphoreSlim</code>, <code>ReaderWriterLockSlim</code>)</td>
+            </tr>
+            <tr>
+              <td>Модель памяти, lock-free</td>
+              <td>Глава 5 (<code>volatile</code>, <code>Interlocked</code>, CAS, false sharing, ring buffer)</td>
+            </tr>
+            <tr>
+              <td>GC, стек и куча, проблемы async-контекста</td>
+              <td>Глава 3 (поколения, LOH, аллокации), глава 13 (async/await под капотом)</td>
+            </tr>
+            <tr>
+              <td>Требования, архитектура, оценка ресурсов</td>
+              <td>Глава 1 (ФТ/НФТ, слои), глава 17 (архитектура v2, ёмкость)</td>
+            </tr>
+            <tr>
+              <td>Потоки данных, API, структуры таблиц</td>
+              <td>Главы 1, 7 (схема, планы запросов), глава 17</td>
+            </tr>
+            <tr>
+              <td>Балансировка, отказы, эксплуатация, контроль</td>
+              <td>Главы 18 (отказы), 19 (наблюдаемость), 22 (delivery)</td>
+            </tr>
+            <tr>
+              <td>SOLID, микросервисы, DDD</td>
+              <td>Глава 6, глава 17</td>
+            </tr>
+            <tr>
+              <td>Алгоритмы: сортировки, обход графов, big O</td>
+              <td>Глава 23 (+ практика в главах 2 и 5)</td>
+            </tr>
+            <tr>
+              <td>PostgreSQL, Kafka, очереди сообщений</td>
+              <td>Главы 7, 14, 15, 24</td>
+            </tr>
+            <tr>
+              <td><code>CancellationToken</code>, Polly, оптимистичная блокировка</td>
+              <td>Глава 11 (отмена), глава 12 (Polly), глава 8 (version и конфликты)</td>
+            </tr>
+            <tr>
+              <td>Dapper, CQRS, MediatR</td>
+              <td>Глава 7 (Dapper), глава 9 (CQRS + MediatR)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-warn">
+        <span class="callout-title">Обязательный минимум из требований</span>
+        <code>CancellationToken</code> появляется уже в главе 1 и проходит через весь код,
+        Polly — глава 12, оптимистичная блокировка — глава 8, Dapper — глава 7,
+        CQRS и MediatR — глава 9. Эти главы пропускать нельзя: они есть в требованиях дословно.
+      </div>
+
+      <h2 id="quick-start">Быстрый старт</h2>
+      <p>
+        Нужен только .NET SDK 8 и git. PostgreSQL и Docker понадобятся начиная с главы 7 —
+        до этого всё работает в памяти.
+      </p>
+
+      <div class="code-wrap">
+        <pre class="code"><code class="language-bash"># 1. Проверьте окружение
+dotnet --version        # ожидается 8.0.x
+
+# 2. Соберите решение и прогоните тесты
+dotnet build -warnaserror
+dotnet test
+
+# 3. Проверка конкретной главы (сборка + тесты + живой HTTP-сценарий)
+./scripts/check-chapter-01.sh
+./scripts/check-chapter-02.sh
+./scripts/check-chapter-03.sh
+./scripts/check-chapter-04.sh
+./scripts/check-chapter-05.sh
+
+# 4. Поднять API вручную
+dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080</code></pre>
+      </div>
+
+      <p>Что уже умеет сервис после пяти глав:</p>
+
+      <div class="table-responsive">
+        <table class="table table-sm book-table">
+          <thead><tr><th>Эндпоинт</th><th>Смысл</th><th>Глава</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET /health</code></td><td>живость процесса</td><td>1</td></tr>
+            <tr><td><code>POST /api/orders</code></td><td>создать заказ (валидируется доменом)</td><td>1</td></tr>
+            <tr><td><code>GET /api/orders/{id}</code></td><td>агрегат целиком</td><td>1</td></tr>
+            <tr><td><code>POST /api/orders/{id}/confirm</code></td><td>переход Pending → Confirmed</td><td>1</td></tr>
+            <tr><td><code>POST /api/orders/{id}/cancel</code></td><td>отмена с причиной</td><td>1</td></tr>
+            <tr><td><code>GET /api/orders?status=&amp;limit=</code></td><td>список из читающей модели</td><td>2</td></tr>
+            <tr><td><code>GET /api/orders/latest?limit=</code></td><td>top-N через min-heap</td><td>2</td></tr>
+            <tr><td><code>GET /api/orders/export?limit=</code></td><td>CSV без лишних аллокаций</td><td>3</td></tr>
+            <tr><td><code>GET /internal/diagnostics</code></td><td>счётчики, очередь, аудит-буфер</td><td>5</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="table-of-contents">Оглавление</h2>
+
+      <div class="row g-3">
+        <div class="col-lg-6">
+          <div class="meta-card">
+            <span class="meta-label">Часть I. Платформа: цена решений</span>
+            <ol class="mb-0 mt-2">
+              <li><a href="chapters/01-requirements-to-walking-skeleton.html">От требований к walking skeleton</a></li>
+              <li><a href="chapters/02-collections-and-complexity.html">Структуры данных и вычислительная сложность</a></li>
+              <li><a href="chapters/03-memory-gc-value-types.html">Память: стек, куча, GC, значимые типы</a></li>
+              <li><a href="chapters/04-concurrency-primitives.html">Примитивы синхронизации и потокобезопасные коллекции</a></li>
+              <li><a href="chapters/05-memory-model-lock-free.html">Модель памяти и lock-free</a></li>
+            </ol>
+          </div>
+        </div>
+        <div class="col-lg-6">
+          <div class="meta-card">
+            <span class="meta-label">Часть II. Домен, данные и CQRS</span>
+            <ol class="mb-0 mt-2 text-secondary">
+              <li>DDD-блоки и SOLID на практике</li>
+              <li>PostgreSQL + Dapper: схема, индексы, планы, транзакции</li>
+              <li>Оптимистичная блокировка и идемпотентность</li>
+              <li>CQRS + MediatR</li>
+              <li>Валидация и ошибки</li>
+            </ol>
+          </div>
+        </div>
+        <div class="col-lg-6">
+          <div class="meta-card">
+            <span class="meta-label">Часть III. Надёжность, async, сообщения</span>
+            <ol class="mb-0 mt-2 text-secondary" start="11">
+              <li><code>CancellationToken</code> сквозь весь стек</li>
+              <li>Polly v8 и HttpClientFactory</li>
+              <li>async/await под капотом</li>
+              <li>Kafka: партиции, оффсеты, идемпотентный консьюмер</li>
+              <li>Outbox/Inbox</li>
+              <li>Фоновые обработчики и graceful shutdown</li>
+            </ol>
+          </div>
+        </div>
+        <div class="col-lg-6">
+          <div class="meta-card">
+            <span class="meta-label">Части IV–VI</span>
+            <ol class="mb-0 mt-2 text-secondary" start="17">
+              <li>Архитектура v2 и оценка ресурсов</li>
+              <li>Сценарии отказов</li>
+              <li>Наблюдаемость и SLO</li>
+              <li>Тестирование</li>
+              <li>Производительность</li>
+              <li>Delivery: CI/CD и миграции</li>
+              <li>Алгоритмы и big O</li>
+              <li>Базы данных</li>
+              <li>System design по Zono</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <p class="mt-4">
+        Полный план с разделами каждой главы лежит в репозитории:
+        <code>BOOK_PLAN.md</code>. Перед каждой новой главой сверяемся с ним.
+      </p>
+
+      <h2 id="legend">Легенда</h2>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="callout callout-goal mb-0"><span class="callout-title">Цель</span>Зачем эта глава и что вы сможете объяснить после неё.</div>
+        </div>
+        <div class="col-md-6">
+          <div class="callout callout-why mb-0"><span class="callout-title">Зачем именно сейчас</span>Порядок глав — часть замысла: каждая опирается на предыдущую.</div>
+        </div>
+        <div class="col-md-6">
+          <div class="callout callout-check mb-0"><span class="callout-title">Проверка</span>Запускаемый сценарий и ожидаемый результат.</div>
+        </div>
+        <div class="col-md-6">
+          <div class="callout callout-interview mb-0"><span class="callout-title">Интервью</span>Вопросы для самопроверки — отвечайте вслух, без подглядывания.</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <button id="nav-toggle" class="btn btn-primary nav-toggle" type="button" aria-label="Открыть меню">
+    <i class="bi bi-list fs-5"></i>
+  </button>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/json.min.js"></script>
+  <script src="assets/js/toc.js"></script>
+  <script src="assets/js/book.js"></script>
+</body>
+</html>

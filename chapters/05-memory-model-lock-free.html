@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="ru" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 5. Модель памяти и lock-free — Zono</title>
+  <meta name="description" content="volatile, Interlocked, барьеры, CAS-циклы, false sharing, SPSC ring buffer: три корректных lock-free примитива и их интеграция в Zono.">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css" rel="stylesheet">
+  <link href="../assets/css/book.css" rel="stylesheet">
+</head>
+<body data-chapter="ch05">
+  <aside class="book-sidebar">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <a class="book-brand" href="../index.html">Zono<span>.</span>book</a>
+      <button id="theme-toggle" class="btn btn-sm btn-outline-secondary" type="button" aria-label="Сменить тему">
+        <i id="theme-icon" class="bi bi-moon-stars"></i>
+      </button>
+    </div>
+    <div class="mb-3">
+      <div class="d-flex justify-content-between small text-secondary">
+        <span>Прогресс главы</span><span>5 из 25</span>
+      </div>
+      <div class="progress chapter-progress" role="progressbar" aria-label="Прогресс главы">
+        <div id="chapter-bar" class="progress-bar bg-success" style="width: 8%"></div>
+      </div>
+      <button id="mark-chapter" class="btn btn-sm btn-outline-success w-100 mt-2" type="button"></button>
+    </div>
+    <nav aria-label="Оглавление книги"><ul id="book-nav" class="book-toc"></ul></nav>
+  </aside>
+
+  <main class="book-main">
+    <div class="book-content">
+      <div class="chapter-kicker mb-2">Часть I · Глава 5</div>
+      <h1>Модель памяти и lock-free</h1>
+      <p class="lead">
+        Copy-on-write уже использует CAS, но мы пока не объяснили, почему это работает. Разбираем модель памяти, барьеры и false sharing и пишем три lock-free примитива: счётчик, генератор последовательности и SPSC ring buffer.
+      </p>
+
+      <div class="row g-3 my-4">
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Цель главы</span>
+            <p class="mb-0 mt-1">Понять, почему «просто убрать lock» ломается на слабой модели
+              памяти, и написать три корректных lock-free примитива, доказав корректность тестами
+              и отсутствием аллокаций.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Что делаем</span>
+            <p class="mb-0 mt-1"><code>PaddedLong</code> против false sharing,
+              <code>SequenceGenerator</code> на <code>Interlocked</code>, <code>MetricsCounter</code>,
+              <code>SpscRingBuffer&lt;T&gt;</code> на <code>Volatile</code>; интеграция в воркер,
+              аудит-пайплайн и <code>/internal/diagnostics</code>.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Зачем именно сейчас</span>
+            <p class="mb-0 mt-1">В главе 4 мы уже применяем CAS и <code>Volatile</code>, но
+              «по образцу». Без понимания модели памяти нельзя ни проверить этот код на ревью,
+              ни написать свой примитив. Это последняя тема части I — дальше домен и данные.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Закрываем из требований</span>
+            <p class="mb-0 mt-1">Модель памяти современных архитектур, барьеры, <code>volatile</code>,
+              <code>Interlocked</code>, lock-free-операции, ABA, false sharing.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="chapter-inline-toc callout callout-tip">
+        <span class="callout-title">Содержание главы</span>
+        <div id="chapter-toc"></div>
+      </div>
+
+      <article id="chapter-body">
+        <h2 id="s5-1">5.1 Когда lock-free оправдан, а когда это вред</h2>
+
+        <p>
+          Lock-free — не «быстрее всегда». Это инструмент под конкретный профиль: очень короткие
+          операции, высокая частота, жёсткие требования к хвосту задержек, и часто один писатель.
+          Плата — сложность: такой код труднее читать, тестировать и отлаживать.
+        </p>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Ситуация</th><th>Решение</th></tr></thead>
+            <tbody>
+              <tr><td>Один счётчик, инкремент из многих потоков</td><td><code>Interlocked</code> + паддинг</td></tr>
+              <tr><td>Много читателей, редкие записи</td><td>copy-on-write снимок (глава 4)</td></tr>
+              <tr><td>Батч-передача между двумя потоками</td><td>SPSC ring buffer</td></tr>
+              <tr><td>Критическая секция с внешними вызовами</td><td>лок/очередь, а не lock-free</td></tr>
+              <tr><td>Много писателей с длинными операциями</td><td>сегментирование или очередь, не CAS-цикл</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-why">
+          <span class="callout-title">Зачем именно сейчас</span>
+          В главе 4 мы получили lock-free чтение индекса. Осталось два вопроса, которые задают
+          на интервью: <em>почему</em> это работает (модель памяти) и <em>как</em> написать такой
+          примитив самому. Плюс у нас есть реальный горячий путь — аудит проекции, который нельзя
+          делать через очередь с аллокациями.
+        </div>
+
+        <h2 id="s5-2">5.2 Модель памяти: что на самом деле делает процессор</h2>
+
+        <p>
+          Компилятор и процессор вправе переставлять независимые операции и держать записи
+          в store buffer, пока не придёт время их «сбросить». Для однопоточного кода это
+          незаметно, для многопоточного — источник багов, которые не воспроизводятся.
+        </p>
+
+        <h3>Ключевые понятия</h3>
+        <ul>
+          <li><strong>happens-before</strong> — гарантия, что запись одного потока видна другому.
+            Release-запись + acquire-чтение одной и той же переменной и создают эту связь.</li>
+          <li><strong>volatile</strong> в C# — это acquire/release-семантика на уровне JIT/железа
+            для конкретной переменной, а не «отключение кэшей».</li>
+          <li><strong>Interlocked</strong> — атомарные операции: полный барьер, инкремент,
+            compare-exchange, обмен.</li>
+          <li><strong>Thread.MemoryBarrier</strong> — полный барьер; нужен редко (в основном при
+            реализации своих примитивов).</li>
+          <li><strong>x86/x64</strong> — сильная модель (store-store порядок в основном сохраняется),
+            <strong>ARM</strong> — слабая: без барьеров переупорядочивание реально происходит.</li>
+        </ul>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Почему нельзя тестировать «на глаз»</span>
+          На x64 код без <code>Volatile</code> обычно работает — процессор не переставляет так
+          агрессивно. На ARM (Apple Silicon, Graviton, мобильные) он ломается. Тесты в книге
+          проверяют <em>корректность</em> (нет потерь, нет мусора), а барьеры обосновываются
+          моделью памяти, а не наблюдением.
+        </div>
+
+        <h3>Переупорядочивание на практике</h3>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">// Плохо: без барьеров consumer может увидеть _data == 0 после _ready == true
+private static int _data;
+private static bool _ready;
+
+// producer
+_data = 42;
+_ready = true;          // может «всплыть» раньше записи _data
+
+// consumer
+if (_ready)
+{
+    Console.WriteLine(_data); // 0 на слабой модели
+}</code></pre>
+        </div>
+
+        <p>
+          Лечится порядком публикации: сначала данные, затем release-запись флага;
+          читатель делает acquire-чтение флага, потом читает данные.
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">private static int _data;
+private static int _ready;
+
+// producer
+_data = 42;
+Volatile.Write(ref _ready, 1);   // release: всё до этого видно читателю
+
+// consumer (дождались готовности)
+if (Volatile.Read(ref _ready) == 1)  // acquire
+{
+    Console.WriteLine(_data);    // гарантированно 42
+}</code></pre>
+        </div>
+
+        <div class="callout callout-interview">
+          <span class="callout-title">Вопрос на собеседовании</span>
+          «Чем <code>volatile</code> отличается от <code>Interlocked</code>?»
+          <code>volatile</code> задаёт порядок и запрещает кэширование значения, но не делает
+          операцию атомарной: <code>volatile int x; x++</code> всё ещё не атомарен. <code>Interlocked</code>
+          выполняет атомарную операцию и содержит полный барьер. Для «прочитать флаг» — volatile,
+          для «увеличить или CAS» — Interlocked.
+        </div>
+
+        <h2 id="s5-3">5.3 Паттерны: CAS, backoff, ABA, false sharing</h2>
+
+        <h3>CAS-цикл (compare-and-swap)</h3>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">while (true)
+{
+    var observed = Volatile.Read(ref _state);
+    var desired = Compute(observed);
+
+    // Если с момента чтения никто не менял _state - публикуем. Иначе повторяем.
+    if (ReferenceEquals(Interlocked.CompareExchange(ref _state, desired, observed), observed))
+    {
+        return;
+    }
+
+    Thread.SpinWait(8); // backoff: не жжём ядро в плотном цикле
+}</code></pre>
+        </div>
+
+        <p>
+          <code>SpinWait</code> вместо голого цикла — вежливость к железу: первые итерации крутятся,
+          затем поток уступает квант. Голый <code>while</code> под конкуренцией съедает CPU.
+        </p>
+
+        <h3>ABA-проблема</h3>
+        <p>
+          Поток A читает значение <code>X</code>, поток B успевает заменить его на <code>Y</code>
+          и вернуть обратно <code>X</code>. CAS потока A «успешен», хотя состояние уже менялось.
+          Для ссылок в .NET это редкость (новый объект = новая ссылка), но для счётчиков и
+          переиспользуемых слотов — реально. Лечится версионированием: CAS по паре
+          (значение, версия) или по <code>long</code>, где старшие биты — версия.
+        </p>
+
+        <h3>False sharing</h3>
+        <p>
+          Два счётчика лежат рядом и попадают в одну кэш-линию. Ядро 0 инкрементирует первый,
+          ядро 1 — второй, и каждое обновление инвалидирует линию у соседа. Счётчики «независимы»,
+          но производительность падает в разы. Лечится паддингом до размера линии (обычно 64 байта;
+          мы берём 128 с запасом).
+        </p>
+
+        <h2 id="s5-4">5.4 Три примитива</h2>
+
+        <div class="file-path">src/Zono.Core/Concurrency/PaddedLong.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">[StructLayout(LayoutKind.Explicit, Size = 128)]
+public struct PaddedLong
+{
+    [FieldOffset(0)]
+    public long Value;
+}</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Core/Concurrency/SequenceGenerator.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public sealed class SequenceGenerator
+{
+    private long _value;
+
+    public SequenceGenerator(long start = 0) =&gt; _value = start;
+
+    public long Current =&gt; Volatile.Read(ref _value);
+
+    /// &lt;summary&gt;Атомарный инкремент: уникальное значение на каждый вызов.&lt;/summary&gt;
+    public long Next() =&gt; Interlocked.Increment(ref _value);
+
+    /// &lt;summary&gt;Только для тестов и восстановления после сбоя.&lt;/summary&gt;
+    public long Reset(long value) =&gt; Interlocked.Exchange(ref _value, value);
+}</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Core/Diagnostics/MetricsCounter.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public sealed class MetricsCounter
+{
+    private PaddedLong _indexed;
+    private PaddedLong _dropped;
+    private PaddedLong _flushed;
+
+    public long Indexed =&gt; Interlocked.Read(ref _indexed.Value);
+
+    public long Dropped =&gt; Interlocked.Read(ref _dropped.Value);
+
+    public long Flushed =&gt; Interlocked.Read(ref _flushed.Value);
+
+    public void IncrementIndexed() =&gt; Interlocked.Increment(ref _indexed.Value);
+
+    public void IncrementDropped() =&gt; Interlocked.Increment(ref _dropped.Value);
+
+    public void AddFlushed(int count)
+    {
+        if (count &gt; 0)
+        {
+            Interlocked.Add(ref _flushed.Value, count);
+        }
+    }
+
+    public MetricsSnapshot Snapshot() =&gt; new(Indexed, Dropped, Flushed);
+}
+
+public readonly record struct MetricsSnapshot(long Indexed, long Dropped, long Flushed);</code></pre>
+        </div>
+
+        <h3>SPSC ring buffer</h3>
+
+        <p>
+          Кольцевой буфер фиксированного размера с одним producer и одним consumer. Ноль
+          аллокаций на операцию, ноль блокировок, предсказуемая задержка. В Zono он передаёт
+          записи аудита из воркера проекции в отдельный flusher.
+        </p>
+
+        <div class="file-path">src/Zono.Core/Concurrency/SpscRingBuffer.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">public sealed class SpscRingBuffer&lt;T&gt;
+    where T : struct
+{
+    private readonly T[] _buffer;
+    private readonly int _mask;
+
+    // head и tail - в разных кэш-линиях: producer и consumer не «дерутся» за линию.
+    private PaddedLong _head;
+    private PaddedLong _tail;
+
+    public SpscRingBuffer(int capacity)
+    {
+        if (capacity &lt; 2 || (capacity &amp; (capacity - 1)) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(capacity), capacity,
+                "Capacity must be a power of two and at least 2.");
+        }
+
+        _buffer = new T[capacity];
+        _mask = capacity - 1;
+    }
+
+    public int Capacity =&gt; _buffer.Length;
+
+    public int Count
+    {
+        get
+        {
+            var head = Volatile.Read(ref _head.Value);
+            var tail = Volatile.Read(ref _tail.Value);
+            return (int)(head - tail);
+        }
+    }
+
+    /// &lt;summary&gt;Вызывается только из потока-producer.&lt;/summary&gt;
+    public bool TryEnqueue(in T item)
+    {
+        var head = Volatile.Read(ref _head.Value);
+        var tail = Volatile.Read(ref _tail.Value);
+
+        if (head - tail &gt;= _buffer.Length)
+        {
+            return false; // буфер полон
+        }
+
+        _buffer[(int)(head &amp; _mask)] = item;
+
+        // Release-запись: элемент должен стать видимым раньше новой head.
+        Volatile.Write(ref _head.Value, head + 1);
+        return true;
+    }
+
+    /// &lt;summary&gt;Вызывается только из потока-consumer.&lt;/summary&gt;
+    public bool TryDequeue(out T item)
+    {
+        var tail = Volatile.Read(ref _tail.Value);
+        var head = Volatile.Read(ref _head.Value);
+
+        if (tail == head)
+        {
+            item = default;
+            return false; // буфер пуст
+        }
+
+        item = _buffer[(int)(tail &amp; _mask)];
+
+        // Release-запись: слот можно переиспользовать.
+        Volatile.Write(ref _tail.Value, tail + 1);
+        return true;
+    }
+}</code></pre>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Почему размер — степень двойки</span>
+          Вместо дорогого <code>%</code> используется <code>head &amp; (capacity - 1)</code>.
+          Это работает только при степени двойки. И позиции — <code>long</code>, поэтому
+          переполнение индекса наступит после 2⁶³ операций, а не после 2³².
+        </div>
+
+        <h2 id="s5-5">5.5 Интеграция: метрики и аудит-пайплайн</h2>
+
+        <div class="file-path">src/Zono.Infrastructure/Workers/OrderProjectionWorker.cs (фрагмент)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">await foreach (var snapshot in _queue.ReadAllAsync(stoppingToken).ConfigureAwait(false))
+{
+    _readModel.Upsert(snapshot);
+    _metrics.IncrementIndexed();
+
+    var record = new AuditRecord(
+        _sequence.Next(),
+        snapshot.Id,
+        snapshot.Status,
+        snapshot.Version,
+        snapshot.Total,
+        snapshot.UpdatedAt);
+
+    // Буфер полон - теряем аудит, но не тормозим проекцию. Решение осознанное и измеряемое.
+    if (!_auditBuffer.TryEnqueue(record))
+    {
+        _metrics.IncrementDropped();
+    }
+}</code></pre>
+        </div>
+
+        <p>
+          Второй воркер — единственный consumer буфера: выгребает пачки и отдаёт в sink.
+          SPSC допускает ровно одного читателя, поэтому HTTP-обработчики не могут читать буфер
+          напрямую — они читают только счётчики.
+        </p>
+
+        <div class="file-path">src/Zono.Infrastructure/Workers/AuditFlushWorker.cs (фрагмент)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">while (!stoppingToken.IsCancellationRequested)
+{
+    while (batch.Count &lt; BatchSize &amp;&amp; _buffer.TryDequeue(out var record))
+    {
+        batch.Add(record);
+    }
+
+    if (batch.Count == 0)
+    {
+        await Task.Delay(FlushInterval, stoppingToken).ConfigureAwait(false);
+        continue;
+    }
+
+    _sink.Write(batch);
+    _metrics.AddFlushed(batch.Count);
+    batch.Clear();
+}</code></pre>
+        </div>
+
+        <p>
+          В <code>finally</code> воркер дочитывает остаток буфера — graceful shutdown не теряет
+          то, что уже успели положить. Эндпоинт диагностики отдаёт снимок счётчиков и заполнение
+          обоих буферов.
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">app.MapGet("/internal/diagnostics", (
+    MetricsCounter metrics,
+    InMemoryOrderProjectionQueue queue,
+    SpscRingBuffer&lt;AuditRecord&gt; auditBuffer) =&gt; Results.Ok(new
+{
+    metrics = metrics.Snapshot(),
+    projectionQueue = new { depth = queue.Count, capacity = queue.Capacity },
+    auditBuffer = new { depth = auditBuffer.Count, capacity = auditBuffer.Capacity },
+}));</code></pre>
+        </div>
+
+        <h2 id="s5-6">5.6 Тесты: корректность важнее скорости</h2>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Тест</th><th>Что доказывает</th></tr></thead>
+            <tbody>
+              <tr><td><code>Single_producer_and_single_consumer_deliver_everything_in_order</code></td><td>200 000 элементов через буфер 1024: ни потерь, ни перестановок</td></tr>
+              <tr><td><code>Ring_buffer_wraps_around_without_breaking_order</code></td><td>10 кругов по кольцу сохраняют FIFO</td></tr>
+              <tr><td><code>Ring_buffer_is_fifo_and_reports_full_and_empty</code></td><td>полный/пустой буфер возвращает <code>false</code>, а не мусор</td></tr>
+              <tr><td><code>Enqueue_and_dequeue_allocate_nothing</code></td><td>100 000 операций = 0 байт (структура + предвыделенный массив)</td></tr>
+              <tr><td><code>Sequence_generator_never_returns_duplicates_under_parallel_load</code></td><td>8 потоков × 10 000: все значения уникальны и монотонны</td></tr>
+              <tr><td><code>Metrics_counter_increments_without_losses</code></td><td>8 потоков × 10 000 инкрементов = ровно 80 000</td></tr>
+              <tr><td><code>Padded_long_occupies_two_cache_lines</code></td><td><code>Marshal.SizeOf&lt;PaddedLong&gt;() == 128</code></td></tr>
+              <tr><td><code>Worker_counts_dropped_records_when_audit_buffer_is_full</code></td><td>переполнение не роняет проекцию: растёт <code>dropped</code></td></tr>
+              <tr><td><code>Worker_drains_remaining_records_on_shutdown</code></td><td>остановка не теряет уже накопленное</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-interview">
+          <span class="callout-title">Почему тест на SPSC не «доказывает» отсутствие гонок</span>
+          Он проверяет наблюдаемое поведение: порядок и отсутствие потерь. Отсутствие гонок
+          доказывается моделью памяти и ревью (release-запись после записи слота).
+          На x64 без <code>Volatile</code> тест, скорее всего, тоже пройдёт — поэтому
+          в коде барьеры стоят осознанно, а не «потому что тест позеленел».
+        </div>
+
+        <h2 id="s5-7">5.7 Проверка главы</h2>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">./scripts/check-chapter-05.sh</code></pre>
+        </div>
+
+        <p>
+          Скрипт создаёт 20 заказов и ждёт, пока счётчики сойдутся: <code>indexed</code> = 20,
+          <code>flushed</code> = 20, <code>dropped</code> = 0, очереди пусты.
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-text">== 4/4 counters, ring buffer and audit drain
+PASS: chapter 5 is green (lock-free counters, SPSC audit pipeline, diagnostics)</code></pre>
+        </div>
+
+        <h3>Если полная проверка недоступна</h3>
+        <ul class="checklist">
+          <li><code>dotnet test</code> зелёный, суммарно 84 теста.</li>
+          <li><code>Marshal.SizeOf&lt;PaddedLong&gt;() == 128</code>.</li>
+          <li>Тест SPSC на 200 000 элементов проходит без перестановок.</li>
+          <li>100 000 enqueue/dequeue дают 0 байт аллокаций.</li>
+          <li>После 20 заказов <code>/internal/diagnostics</code>: <code>indexed=20</code>, <code>dropped=0</code>, <code>flushed=20</code>.</li>
+        </ul>
+
+        <h2 id="s5-8">5.8 Вопросы для самопроверки и итог части I</h2>
+
+        <details class="interview">
+          <summary>Почему <code>Interlocked.Increment</code> без паддинга может быть медленнее, чем кажется?</summary>
+          <p>
+            Из-за false sharing: счётчик делит кэш-линию с соседними полями, и каждое обновление
+            инвалидирует линию у других ядер. Паддинг разносит счётчики по разным линиям, и
+            инкременты перестают мешать друг другу.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Чем acquire/release отличается от полного барьера?</summary>
+          <p>
+            Полный барьер запрещает перестановки в обе стороны. Acquire запрещает перестановку
+            последующих операций вверх (до чтения), release — предшествующих вниз (после записи).
+            Этого достаточно для publish/consume и дешевле полного барьера.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Почему в SPSC-буфере два «указателя» в разных полях-слотах?</summary>
+          <p>
+            Producer пишет <code>head</code>, consumer — <code>tail</code>. Если они в одной
+            кэш-линии, потоки постоянно инвалидируют её друг другу. Паддинг делает обмен данными
+            единственной точкой взаимодействия.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Что делает <code>Volatile.Write</code> в <code>TryEnqueue</code> и что будет без него?</summary>
+          <p>
+            Публикует новую <code>head</code> после записи слота: release-семантика гарантирует,
+            что consumer увидит данные раньше индекса. Без него компилятор/CPU могли бы «вынести»
+            запись индекса раньше, и consumer прочитал бы пустой слот. На x64 баг почти не
+            проявляется, на ARM — да.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Почему буфер полон — это <code>false</code>, а не ожидание?</summary>
+          <p>
+            Это примитив, а не политика. Ожидание (блокировка, backoff, отбрасывание) — решение
+            вызывающего: воркер проекции предпочитает потерять аудит и продолжить. Примитив
+            не должен навязывать политику и не должен блокировать поток внутри lock-free-кода.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Что случится, если два потока начнут читать SPSC-буфер?</summary>
+          <p>
+            Нарушится контракт: два consumer'а прочитают один и тот же слот, а <code>tail</code>
+            будет обновлён гонкой. Для нескольких читателей нужен MPMC-буфер (сложнее и дороже)
+            или очередь на канале.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Как бы вы проверили, что <code>PaddedLong</code> действительно помогает?</summary>
+          <p>
+            Микробенчмарк с двумя потоками, каждый инкрементирует свой счётчик: вариант с
+            паддингом и без. Смотреть на пропускную способность и счётчики кэш-промахов.
+            На общей линии разница может быть в разы. В CI такой тест не ставим — шумно.
+          </p>
+        </details>
+
+        <h3>Итог части I</h3>
+        <p>
+          Мы прошли путь от требований до платформенного ядра: домен с инвариантами, индекс
+          с доказанной сложностью, значимые типы без аллокаций в горячем пути, lock-free чтение
+          и три собственных примитива. Всё это проверяется скриптами и 84 тестами.
+        </p>
+        <p>
+          Дальше начинается часть II: домен как DDD-модель, PostgreSQL и Dapper, оптимистичная
+          блокировка, CQRS и MediatR. Платформенные решения, принятые здесь, останутся:
+          снимки, очереди и счётчики никуда не денутся — они станут основой для outbox и Kafka.
+        </p>
+
+        <div class="chapter-nav">
+          <a class="btn btn-outline-secondary" href="04-concurrency-primitives.html">
+            <i class="bi bi-arrow-left me-1"></i>Глава 4
+          </a>
+          <a class="btn btn-primary" href="../index.html">
+            Все части книги<i class="bi bi-arrow-right ms-1"></i>
+          </a>
+        </div>
+</article>
+    </div>
+  </main>
+
+  <button id="nav-toggle" class="btn btn-primary nav-toggle" type="button" aria-label="Открыть меню">
+    <i class="bi bi-list fs-5"></i>
+  </button>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/json.min.js"></script>
+  <script src="../assets/js/toc.js"></script>
+  <script src="../assets/js/book.js"></script>
+</body>
+</html>

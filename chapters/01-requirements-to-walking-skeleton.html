@@ -1,0 +1,1419 @@
+<!doctype html>
+<html lang="ru" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 1. От требований к walking skeleton — Zono</title>
+  <meta name="description" content="Требования, верхнеуровневая архитектура, слои, домен заказа, порты и адаптеры, минимальный API и первые тесты.">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css" rel="stylesheet">
+  <link href="../assets/css/book.css" rel="stylesheet">
+</head>
+<body data-chapter="ch01">
+  <aside class="book-sidebar">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <a class="book-brand" href="../index.html">Zono<span>.</span>book</a>
+      <button id="theme-toggle" class="btn btn-sm btn-outline-secondary" type="button" aria-label="Сменить тему">
+        <i id="theme-icon" class="bi bi-moon-stars"></i>
+      </button>
+    </div>
+    <div class="mb-3">
+      <div class="d-flex justify-content-between small text-secondary">
+        <span>Прогресс главы</span><span>1 из 25</span>
+      </div>
+      <div class="progress chapter-progress" role="progressbar" aria-label="Прогресс главы">
+        <div id="chapter-bar" class="progress-bar bg-success" style="width: 8%"></div>
+      </div>
+      <button id="mark-chapter" class="btn btn-sm btn-outline-success w-100 mt-2" type="button"></button>
+    </div>
+    <nav aria-label="Оглавление книги"><ul id="book-nav" class="book-toc"></ul></nav>
+  </aside>
+
+  <main class="book-main">
+    <div class="book-content">
+      <div class="chapter-kicker mb-2">Часть I · Глава 1</div>
+      <h1>От требований к walking skeleton</h1>
+      <p class="lead">
+        Прежде чем спорить о структурах данных и блокировках, нужно понять, что мы строим
+        и где у этого место. В этой главе появляются требования, архитектурные границы,
+        домен заказа и работающий HTTP-скелет, на который «навешиваются» все следующие темы.
+      </p>
+
+      <div class="row g-3 my-4">
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Цель главы</span>
+            <p class="mb-0 mt-1">Сформулировать ФТ и НФТ, зафиксировать слои и правило зависимостей,
+              реализовать домен заказа с инвариантами и собрать минимальный API, который отвечает
+              на реальные запросы и покрыт тестами.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Что делаем</span>
+            <p class="mb-0 mt-1">Решение из 5 проектов, <code>Directory.Build.props</code>,
+              агрегат <code>Order</code>, порты <code>IOrderRepository</code>/<code>IClock</code>,
+              in-memory адаптер, minimal API с ProblemDetails, 25 тестов и скрипт проверки.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Зачем именно сейчас</span>
+            <p class="mb-0 mt-1">Темы глав 2–5 (коллекции, память, конкурентность, lock-free)
+              некуда «приложить», пока нет домена и границ. Сначала каркас, потом его
+              оптимизация и защита от гонок.</p>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="meta-card h-100">
+            <span class="meta-label">Закрываем из требований</span>
+            <p class="mb-0 mt-1">Функциональные и технические требования, верхнеуровневая
+              архитектура, SOLID и правило зависимостей, первый <code>CancellationToken</code>,
+              инварианты вместо анемичной модели.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="chapter-inline-toc callout callout-tip">
+        <span class="callout-title">Содержание главы</span>
+        <div id="chapter-toc"></div>
+      </div>
+
+      <article id="chapter-body">
+        <h2 id="s1-1">1.1 Что строим: требования и границы</h2>
+
+        <p>
+          Формулировка «сделайте сервис заказов» — это не требование, а приглашение задать вопросы.
+          В интервью задача начинается именно так: сначала уточняем, потом проектируем.
+          Зафиксируем ответы, которые дальше будут проверяться кодом.
+        </p>
+
+        <h3>Функциональные требования (v1)</h3>
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>ID</th><th>Требование</th><th>Приоритет</th></tr></thead>
+            <tbody>
+              <tr><td>F1</td><td>Принять заказ: клиент, валюта, позиции (SKU, количество, цена)</td><td>P0</td></tr>
+              <tr><td>F2</td><td>Отдать заказ по идентификатору</td><td>P0</td></tr>
+              <tr><td>F3</td><td>Подтвердить заказ (Pending → Confirmed)</td><td>P0</td></tr>
+              <tr><td>F4</td><td>Отменить заказ с обязательной причиной</td><td>P0</td></tr>
+              <tr><td>F5</td><td>Провести оплату, отгрузить, доставить (статусная модель)</td><td>P1</td></tr>
+              <tr><td>F6</td><td>Списки: заказы в статусе и последние N (глава 2)</td><td>P1</td></tr>
+              <tr><td>F7</td><td>Экспорт CSV для операторов (глава 3)</td><td>P2</td></tr>
+              <tr><td>F8</td><td>Идемпотентное создание заказа по ключу (глава 8)</td><td>P1</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Что осознанно вне границ</h3>
+        <ul>
+          <li>каталог товаров и цены приходят извне — мы их только валидируем;</li>
+          <li>платёжный шлюз и склад — отдельные сервисы, взаимодействие через события (глава 14);</li>
+          <li>аутентификация: считаем, что клиент уже аутентифицирован на периметре.</li>
+        </ul>
+
+        <div class="callout callout-interview">
+          <span class="callout-title">Как это звучит на интервью</span>
+          «Я бы начал с уточнений: кто клиент, какой объём, что критичнее — приём заказов или чтение
+          списков. Дальше зафиксировал бы P0-сценарии и явно выписал, что вне границ, чтобы не
+          проектировать платёжный шлюз внутри сервиса заказов».
+        </div>
+
+        <h2 id="s1-2">1.2 Нефункциональные требования и бюджет</h2>
+
+        <p>
+          НФТ определяют архитектуру сильнее функциональности. Пока не сказано «сколько и как быстро»,
+          нельзя выбрать ни структуру данных, ни хранилище.
+        </p>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Свойство</th><th>Цель v1</th><th>Где проверяем</th></tr></thead>
+            <tbody>
+              <tr><td>Пропускная способность</td><td>300 RPS на запись, 3000 RPS на чтение списков</td><td>Глава 21 (нагрузка)</td></tr>
+              <tr><td>Задержка</td><td>p99 &lt; 50 мс на запись, &lt; 20 мс на чтение проекции</td><td>Главы 19, 21</td></tr>
+              <tr><td>Доступность</td><td>99.95% в месяц (≈ 21 минута простоя)</td><td>Глава 18 (отказы)</td></tr>
+              <tr><td>Долговечность</td><td>подтверждённый заказ не теряется (WAL, outbox)</td><td>Главы 7, 15</td></tr>
+              <tr><td>Идемпотентность</td><td>повторный POST не создаёт дубль</td><td>Глава 8</td></tr>
+              <tr><td>Наблюдаемость</td><td>каждый заказ трассируется по correlation id</td><td>Глава 19</td></tr>
+              <tr><td>Хранение</td><td>заказы — 3 года, аудит — 1 год</td><td>Глава 24</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-why">
+          <span class="callout-title">Зачем именно сейчас</span>
+          Архитектура — это компромисс под ограничения. Начать с «какой коллекцией хранить заказы»
+          значило бы оптимизировать вслепую. Сначала числа и границы (эта глава), затем структуры
+          под эти числа (глава 2), затем цена элементов (глава 3), затем конкурентный доступ
+          (главы 4–5).
+        </div>
+
+        <h2 id="s1-3">1.3 Верхнеуровневая архитектура</h2>
+
+        <p>
+          На старте достаточно контейнерного уровня: что запускается, где хранится и как идёт запрос.
+          Микросервисы не рисуем — на этом объёме они вредны, но границы держим такими,
+          чтобы выделить сервис можно было без переписывания домена.
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-text">┌─────────────┐      HTTPS/JSON       ┌──────────────────────────────────────┐
+│  Клиент     │ ────────────────────► │  Zono.Api (minimal API)              │
+│  (веб/моб.) │ ◄──────────────────── │  Application: use cases + порты      │
+└─────────────┘                       │  Domain: Order, Money, инварианты    │
+                                      │  Infrastructure: адаптеры            │
+                                      └───────┬──────────────────────┬───────┘
+                                              │                      │
+                              (глава 7)       │                      │  (глава 14)
+                                     ┌────────▼───────┐   ┌──────────▼────────┐
+                                     │  PostgreSQL    │   │  Kafka            │
+                                     │  заказы, outbox│   │  события заказов  │
+                                     └────────────────┘   └───────────────────┘</code></pre>
+        </div>
+
+        <h3>Поток запроса «создать заказ»</h3>
+        <ol>
+          <li><code>POST /api/orders</code> — minimal API десериализует HTTP-контракт;</li>
+          <li>контракт превращается в <code>CreateOrderCommand</code> (граница API);</li>
+          <li><code>OrderService</code> собирает <code>OrderLine</code> и вызывает <code>Order.Create</code>;</li>
+          <li>домен проверяет инварианты: клиент, непустой состав, валюта, суммы;</li>
+          <li>агрегат сохраняется через порт <code>IOrderRepository</code>;</li>
+          <li>DTO возвращается как <code>201 Created</code> с заголовком <code>Location</code>.</li>
+        </ol>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Что отложено осознанно</span>
+          Хранилище, события, идемпотентность, ретраи и наблюдаемость в главе 1 отсутствуют.
+          Это не «забыли»: каждая тема появится, когда будет понятно, какую проблему она решает
+          (главы 7, 8, 12, 14, 19).
+        </div>
+
+        <h2 id="s1-4">1.4 Слои, правило зависимостей и SOLID</h2>
+
+        <p>
+          Правило одно: <strong>зависимости идут внутрь</strong>. Домен не знает ни про HTTP,
+          ни про БД, ни про JSON. Application знает домен и объявляет порты. Infrastructure
+          реализует порты. Api собирает всё вместе.
+        </p>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Проект</th><th>Ответственность</th><th>Зависит от</th></tr></thead>
+            <tbody>
+              <tr><td><code>Zono.Domain</code></td><td>Агрегаты, value objects, инварианты, доменные исключения</td><td>—</td></tr>
+              <tr><td><code>Zono.Core</code></td><td>Платформенное ядро: индексы, структуры, конкурентность (главы 2–5)</td><td><code>Domain</code></td></tr>
+              <tr><td><code>Zono.Application</code></td><td>Use cases, порты, DTO</td><td><code>Domain</code>, <code>Core</code></td></tr>
+              <tr><td><code>Zono.Infrastructure</code></td><td>Адаптеры: in-memory → PostgreSQL, Kafka, Polly, воркеры</td><td><code>Application</code>, <code>Core</code></td></tr>
+              <tr><td><code>Zono.Api</code></td><td>Host: эндпоинты, ProblemDetails, DI-композиция</td><td>все</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>SOLID на этих пяти проектах</h3>
+        <ul>
+          <li><strong>SRP</strong> — <code>Order</code> отвечает за инварианты, <code>OrderService</code> — за сценарий,
+            репозиторий — за хранение. Один класс — одна причина изменения.</li>
+          <li><strong>OCP</strong> — новый статус или проверка добавляются в домен, а не в контроллер.</li>
+          <li><strong>LSP</strong> — любой <code>IOrderRepository</code> (in-memory, Dapper, fake) ведёт себя одинаково:
+            <code>Add</code> для существующего id — ошибка.</li>
+          <li><strong>ISP</strong> — узкие порты (<code>IOrderRepository</code>, <code>IClock</code>) вместо «сервиса всего».</li>
+          <li><strong>DIP</strong> — Application зависит от абстракций; Infrastructure подставляется в <code>Program.cs</code>.</li>
+        </ul>
+
+        <h2 id="s1-5">1.5 Инструменты: конфигурация решения</h2>
+
+        <p>
+          Конфигурацию сборки пишем сразу как в enterprise-проекте: единый target framework,
+          nullable, предупреждения как ошибки, централизованные версии пакетов, стиль кода.
+        </p>
+
+        <div class="file-path">global.json</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-json">{
+  "sdk": {
+    "version": "8.0.100",
+    "rollForward": "latestFeature"
+  }
+}</code></pre>
+        </div>
+
+        <div class="file-path">Directory.Build.props</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-xml">&lt;Project&gt;
+  &lt;PropertyGroup&gt;
+    &lt;TargetFramework&gt;net8.0&lt;/TargetFramework&gt;
+    &lt;LangVersion&gt;12&lt;/LangVersion&gt;
+    &lt;Nullable&gt;enable&lt;/Nullable&gt;
+    &lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;
+    &lt;TreatWarningsAsErrors&gt;true&lt;/TreatWarningsAsErrors&gt;
+    &lt;EnforceCodeStyleInBuild&gt;true&lt;/EnforceCodeStyleInBuild&gt;
+    &lt;AnalysisLevel&gt;latest&lt;/AnalysisLevel&gt;
+    &lt;IsPackable&gt;false&lt;/IsPackable&gt;
+  &lt;/PropertyGroup&gt;
+&lt;/Project&gt;</code></pre>
+        </div>
+
+        <div class="file-path">Directory.Packages.props</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-xml">&lt;Project&gt;
+  &lt;PropertyGroup&gt;
+    &lt;ManagePackageVersionsCentrally&gt;true&lt;/ManagePackageVersionsCentrally&gt;
+    &lt;CentralPackageTransitivePinningEnabled&gt;true&lt;/CentralPackageTransitivePinningEnabled&gt;
+  &lt;/PropertyGroup&gt;
+
+  &lt;ItemGroup Label="Testing"&gt;
+    &lt;PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.11.1" /&gt;
+    &lt;PackageVersion Include="xunit" Version="2.9.2" /&gt;
+    &lt;PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" /&gt;
+    &lt;PackageVersion Include="coverlet.collector" Version="6.0.2" /&gt;
+    &lt;PackageVersion Include="BenchmarkDotNet" Version="0.14.0" /&gt;
+  &lt;/ItemGroup&gt;
+&lt;/Project&gt;</code></pre>
+        </div>
+
+        <p>
+          Плюс <code>.editorconfig</code>: file-scoped namespace, префикс <code>_</code> для приватных
+          полей, суффикс <code>Async</code> у асинхронных методов. Важная деталь —
+          <code>dotnet_style_prefer_readonly_struct = true:warning</code>: стиль сразу подталкивает
+          к теме главы 3.
+        </p>
+
+        <h3>Создание решения</h3>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">mkdir zono &amp;&amp; cd zono
+git init
+
+dotnet new sln -n Zono
+dotnet new classlib -o src/Zono.Domain
+dotnet new classlib -o src/Zono.Core
+dotnet new classlib -o src/Zono.Application
+dotnet new classlib -o src/Zono.Infrastructure
+dotnet new web      -o src/Zono.Api
+dotnet new console  -o src/Zono.Benchmarks
+
+# тестовые проекты: xunit-шаблон, затем вручную убираем Version= у PackageReference
+# (централизованные версии не разрешают атрибут Version)
+dotnet new xunit -o tests/Zono.Domain.Tests
+dotnet new xunit -o tests/Zono.Core.Tests
+dotnet new xunit -o tests/Zono.Application.Tests
+dotnet new xunit -o tests/Zono.Infrastructure.Tests
+
+dotnet sln add src/**/*.csproj tests/**/*.csproj
+dotnet build -warnaserror</code></pre>
+        </div>
+
+        <div class="callout callout-tip">
+          <span class="callout-title">Почему warnings-as-errors с первого дня</span>
+          В главах 3–5 мы будем доказывать отсутствие аллокаций и корректность конкурентного кода.
+          Предупреждения компилятора — первые сигналы будущих багов; дешевле включить их сразу,
+          чем разбирать на двадцатой главе.
+        </div>
+
+        <h2 id="s1-6">1.6 Домен: агрегат заказа и его инварианты</h2>
+
+        <p>
+          Домен — единственное место, где описаны бизнес-правила. Если правило можно нарушить,
+          вызвав публичный метод из слоя выше, — это баг модели, а не «ответственность сервиса».
+        </p>
+
+        <div class="file-path">src/Zono.Domain/Common/DomainException.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">namespace Zono.Domain.Common;
+
+/// &lt;summary&gt;
+/// Нарушение бизнес-правила (инварианта). Это не "ошибка программы":
+/// такое исключение ожидаемо и превращается в 4xx на границе API.
+/// &lt;/summary&gt;
+public sealed class DomainException : Exception
+{
+    public DomainException(string message) : base(message) { }
+
+    public DomainException(string message, Exception innerException)
+        : base(message, innerException) { }
+}</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Domain/Ordering/OrderId.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Zono.Domain.Common;
+
+namespace Zono.Domain.Ordering;
+
+/// &lt;summary&gt;
+/// Идентификатор заказа. Отдельный тип вместо "голого" Guid:
+/// компилятор не даст перепутать его с id клиента или товара.
+/// &lt;/summary&gt;
+public readonly record struct OrderId(Guid Value)
+{
+    public static OrderId New() =&gt; new(Guid.NewGuid());
+
+    public static OrderId Parse(string value) =&gt;
+        Guid.TryParse(value, out var guid)
+            ? new OrderId(guid)
+            : throw new DomainException($"'{value}' is not a valid order id.");
+
+    // "N" - 32 символа без дефисов: компактный, удобный для логов и URL.
+    public override string ToString() =&gt; Value.ToString("N");
+}</code></pre>
+        </div>
+
+        <p>
+          Заметьте: <code>readonly record struct</code> даёт сравнение по значению, бесплатный
+          <code>GetHashCode</code> без боксинга и неизменяемость. Глава 3 разберёт, почему это важно,
+          а глава 2 — как на этом строится хеш-таблица.
+        </p>
+
+        <div class="file-path">src/Zono.Domain/Ordering/Money.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Zono.Domain.Common;
+
+namespace Zono.Domain.Ordering;
+
+/// &lt;summary&gt;
+/// Деньги - value object: сумма и валюта неизменяемы, сравниваются по значению.
+/// Складывать рубли с долларами нельзя - это ловит конструктор и методы.
+/// (В главе 3 этот класс станет readonly struct - см. раздел 3.6.)
+/// &lt;/summary&gt;
+public sealed record Money
+{
+    public Money(decimal amount, string currency)
+    {
+        if (amount &lt; 0m)
+        {
+            throw new DomainException("Money amount cannot be negative.");
+        }
+
+        if (string.IsNullOrWhiteSpace(currency) || currency.Length != 3)
+        {
+            throw new DomainException($"Currency must be a 3-letter code, but was '{currency}'.");
+        }
+
+        Amount = amount;
+        Currency = currency.ToUpperInvariant();
+    }
+
+    public decimal Amount { get; }
+
+    public string Currency { get; }
+
+    public static Money Zero(string currency) =&gt; new(0m, currency);
+
+    public Money Add(Money other)
+    {
+        EnsureSameCurrency(other);
+        return new Money(Amount + other.Amount, Currency);
+    }
+
+    public Money Multiply(int factor)
+    {
+        if (factor &lt; 0)
+        {
+            throw new DomainException("Money cannot be multiplied by a negative factor.");
+        }
+
+        return new Money(Amount * factor, Currency);
+    }
+
+    public override string ToString() =&gt; $"{Amount:0.00} {Currency}";
+
+    private void EnsureSameCurrency(Money other)
+    {
+        if (!string.Equals(Currency, other.Currency, StringComparison.Ordinal))
+        {
+            throw new DomainException($"Currency mismatch: {Currency} and {other.Currency}.");
+        }
+    }
+}</code></pre>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Ловушка, которую видно только в тестах</span>
+          <code>Money</code> сравнивается по значению, но <code>Currency</code> нормализуется в
+          верхний регистр — иначе <code>new Money(5, "rub")</code> и <code>new Money(5, "RUB")</code>
+          были бы «разными деньгами». Тест на это есть в разделе 1.10.
+        </div>
+
+        <div class="file-path">src/Zono.Domain/Ordering/OrderStatus.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">namespace Zono.Domain.Ordering;
+
+/// &lt;summary&gt;
+/// Числовые значения фиксированы: они попадут в БД (глава 7) и в контракты API.
+/// &lt;/summary&gt;
+public enum OrderStatus
+{
+    Pending = 0,
+    Confirmed = 1,
+    Paid = 2,
+    Shipped = 3,
+    Delivered = 4,
+    Cancelled = 5,
+}</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Domain/Ordering/OrderLine.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Zono.Domain.Common;
+
+namespace Zono.Domain.Ordering;
+
+/// &lt;summary&gt;
+/// Позиция заказа. Неизменяемая: любое изменение количества - это новая позиция.
+/// &lt;/summary&gt;
+public sealed record OrderLine
+{
+    public OrderLine(string sku, int quantity, Money unitPrice)
+    {
+        if (string.IsNullOrWhiteSpace(sku))
+        {
+            throw new DomainException("Order line requires a SKU.");
+        }
+
+        if (quantity &lt;= 0)
+        {
+            throw new DomainException($"Order line quantity must be positive, but was {quantity}.");
+        }
+
+        Sku = sku.Trim();
+        Quantity = quantity;
+        UnitPrice = unitPrice ?? throw new DomainException("Order line requires a unit price.");
+    }
+
+    public string Sku { get; }
+
+    public int Quantity { get; }
+
+    public Money UnitPrice { get; }
+
+    public Money Total =&gt; UnitPrice.Multiply(Quantity);
+}</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Domain/Ordering/Order.cs (начало файла)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Zono.Domain.Common;
+
+namespace Zono.Domain.Ordering;
+
+/// &lt;summary&gt;
+/// Агрегат Order - единственная точка входа для изменения заказа.
+/// Все инварианты проверяются здесь, поэтому сценарии в Application не могут
+/// перевести заказ в недопустимое состояние.
+/// &lt;/summary&gt;
+public sealed class Order
+{
+    private readonly List&lt;OrderLine&gt; _lines;
+
+    private Order(OrderId id, string customerId, string currency, List&lt;OrderLine&gt; lines, DateTimeOffset now)
+    {
+        Id = id;
+        CustomerId = customerId;
+        Currency = currency;
+        _lines = lines;
+        Status = OrderStatus.Pending;
+        CreatedAt = now;
+        UpdatedAt = now;
+        Version = 1;
+    }
+
+    public OrderId Id { get; }
+
+    public string CustomerId { get; }
+
+    public string Currency { get; }
+
+    public OrderStatus Status { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; }
+
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    /// &lt;summary&gt;
+    /// Версия агрегата: растёт на каждом изменении. Понадобится для оптимистичной
+    /// блокировки в главе 8 (UPDATE ... WHERE version = @expected).
+    /// &lt;/summary&gt;
+    public int Version { get; private set; }
+
+    public IReadOnlyList&lt;OrderLine&gt; Lines =&gt; _lines;
+
+    /// &lt;summary&gt;Сумма заказа. Считается на лету - оптимизируем это в главе 3.&lt;/summary&gt;
+    public Money Total
+    {
+        get
+        {
+            var total = Money.Zero(Currency);
+            foreach (var line in _lines)
+            {
+                total = total.Add(line.Total);
+            }
+
+            return total;
+        }
+    }</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Domain/Ordering/Order.cs (продолжение)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">    public static Order Create(string customerId, string currency, IEnumerable&lt;OrderLine&gt; lines, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(customerId))
+        {
+            throw new DomainException("Order requires a customer id.");
+        }
+
+        ArgumentNullException.ThrowIfNull(lines);
+
+        var materialized = lines.ToList();
+        if (materialized.Count == 0)
+        {
+            throw new DomainException("Order must contain at least one line.");
+        }
+
+        var normalizedCurrency = new Money(0m, currency).Currency;
+        foreach (var line in materialized)
+        {
+            if (!string.Equals(line.UnitPrice.Currency, normalizedCurrency, StringComparison.Ordinal))
+            {
+                throw new DomainException(
+                    $"Order line '{line.Sku}' is priced in {line.UnitPrice.Currency}, " +
+                    $"but the order currency is {normalizedCurrency}.");
+            }
+        }
+
+        return new Order(OrderId.New(), customerId.Trim(), normalizedCurrency, materialized, now);
+    }
+
+    public void AddLine(OrderLine line, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+
+        if (Status != OrderStatus.Pending)
+        {
+            throw new DomainException($"Cannot add lines to order {Id} in status {Status}.");
+        }
+
+        if (!string.Equals(line.UnitPrice.Currency, Currency, StringComparison.Ordinal))
+        {
+            throw new DomainException(
+                $"Order line currency {line.UnitPrice.Currency} does not match order currency {Currency}.");
+        }
+
+        _lines.Add(line);
+        Touch(now);
+    }
+
+    public void Confirm(DateTimeOffset now) =&gt; Transition(OrderStatus.Pending, OrderStatus.Confirmed, now);
+
+    public void MarkPaid(DateTimeOffset now) =&gt; Transition(OrderStatus.Confirmed, OrderStatus.Paid, now);
+
+    public void Ship(DateTimeOffset now) =&gt; Transition(OrderStatus.Paid, OrderStatus.Shipped, now);
+
+    public void Deliver(DateTimeOffset now) =&gt; Transition(OrderStatus.Shipped, OrderStatus.Delivered, now);
+
+    public void Cancel(string reason, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new DomainException("Cancellation requires a reason.");
+        }
+
+        if (Status is OrderStatus.Shipped or OrderStatus.Delivered)
+        {
+            throw new DomainException($"Order {Id} cannot be cancelled after shipping (status {Status}).");
+        }
+
+        Transition(Status, OrderStatus.Cancelled, now);
+    }
+
+    private void Transition(OrderStatus expected, OrderStatus next, DateTimeOffset now)
+    {
+        if (Status != expected)
+        {
+            throw new DomainException(
+                $"Order {Id} is in status {Status}, but {next} requires status {expected}.");
+        }
+
+        Status = next;
+        Touch(now);
+    }
+
+    private void Touch(DateTimeOffset now)
+    {
+        UpdatedAt = now;
+        Version++;
+    }
+}</code></pre>
+        </div>
+
+        <div class="callout callout-interview">
+          <span class="callout-title">Вопрос, который любят задавать</span>
+          «Почему <code>Cancel</code> вызывает <code>Transition(Status, Cancelled, now)</code>, а не
+          <code>Transition(Pending, Cancelled, now)</code>?» Потому что отменять можно из трёх статусов:
+          ожидаемое состояние здесь — текущее, а запрет на отмену после отгрузки проверяется отдельно
+          и с более понятным сообщением.
+        </div>
+
+        <h2 id="s1-7">1.7 Слой сценариев: порты, команды, сервис</h2>
+
+        <p>
+          Сценарий отвечает на вопрос «что происходит», не заботясь о том, «как» это хранится
+          и по какому протоколу пришло. Отсюда два порта и один сервис.
+        </p>
+
+        <div class="file-path">src/Zono.Application/Abstractions/IClock.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">namespace Zono.Application.Abstractions;
+
+/// &lt;summary&gt;
+/// Время как зависимость. Никогда не вызываем DateTimeOffset.UtcNow внутри домена или use case:
+/// иначе бизнес-правила и тесты становятся недетерминированными.
+/// &lt;/summary&gt;
+public interface IClock
+{
+    DateTimeOffset UtcNow { get; }
+}</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Application/Abstractions/IOrderRepository.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Zono.Domain.Ordering;
+
+namespace Zono.Application.Abstractions;
+
+/// &lt;summary&gt;
+/// Порт хранения агрегата. Слой Application не знает ни про PostgreSQL, ни про Dapper.
+/// Реализация "в памяти" живёт в Infrastructure и будет заменена на БД в главе 7.
+/// &lt;/summary&gt;
+public interface IOrderRepository
+{
+    /// &lt;summary&gt;Добавляет новый заказ. Для существующего Id - ошибка.&lt;/summary&gt;
+    Task AddAsync(Order order, CancellationToken cancellationToken);
+
+    Task&lt;Order?&gt; FindAsync(OrderId orderId, CancellationToken cancellationToken);
+
+    /// &lt;summary&gt;Сохраняет изменения существующего заказа.&lt;/summary&gt;
+    Task SaveAsync(Order order, CancellationToken cancellationToken);
+}</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Application/Orders/OrderContracts.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Zono.Domain.Ordering;
+
+namespace Zono.Application.Orders;
+
+public sealed record CreateOrderLine(string Sku, int Quantity, decimal UnitPrice);
+
+/// &lt;summary&gt;
+/// Команда создания заказа. В главе 9 она станет IRequest&lt;OrderDto&gt; для MediatR -
+/// форма данных и смысл при этом не изменятся.
+/// &lt;/summary&gt;
+public sealed record CreateOrderCommand(
+    string CustomerId,
+    string Currency,
+    IReadOnlyList&lt;CreateOrderLine&gt; Lines);
+
+public sealed record OrderLineDto(string Sku, int Quantity, decimal UnitPrice, decimal Total);
+
+/// &lt;summary&gt;
+/// Выходная модель use case. Это не агрегат: наружу нельзя отдавать объект,
+/// через который клиент может менять состояние.
+/// &lt;/summary&gt;
+public sealed record OrderDto(
+    OrderId Id,
+    string CustomerId,
+    OrderStatus Status,
+    string Currency,
+    decimal Total,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    int Version,
+    IReadOnlyList&lt;OrderLineDto&gt; Lines);</code></pre>
+        </div>
+
+        <div class="callout callout-why">
+          <span class="callout-title">Зачем DTO, если есть агрегат</span>
+          Отдать наружу <code>Order</code> — значит позволить клиенту и любому слою менять агрегат
+          в обход инвариантов и зафиксировать внутреннюю структуру в контракте. DTO отвязывает
+          контракт от модели: в главе 3 мы поменяем <code>Money</code> на struct, и HTTP-контракт
+          не дрогнет.
+        </div>
+
+        <div class="file-path">src/Zono.Application/Orders/OrderService.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Zono.Application.Abstractions;
+using Zono.Application.Common;
+using Zono.Domain.Ordering;
+
+namespace Zono.Application.Orders;
+
+/// &lt;summary&gt;
+/// Сценарии работы с заказом. Пока это один сервис; в главе 9 мы разрежем его
+/// на команды и запросы (CQRS) за фасадом MediatR, сохранив поведение.
+/// Каждый метод принимает CancellationToken и пробрасывает его в порты.
+/// &lt;/summary&gt;
+public sealed class OrderService
+{
+    private readonly IOrderRepository _orders;
+    private readonly IClock _clock;
+
+    public OrderService(IOrderRepository orders, IClock clock)
+    {
+        _orders = orders ?? throw new ArgumentNullException(nameof(orders));
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+    }
+
+    public async Task&lt;OrderDto&gt; CreateAsync(CreateOrderCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var lines = new OrderLine[command.Lines.Count];
+        for (var i = 0; i &lt; lines.Length; i++)
+        {
+            var line = command.Lines[i];
+            lines[i] = new OrderLine(line.Sku, line.Quantity, new Money(line.UnitPrice, command.Currency));
+        }
+
+        var order = Order.Create(command.CustomerId, command.Currency, lines, _clock.UtcNow);
+
+        await _orders.AddAsync(order, cancellationToken).ConfigureAwait(false);
+
+        return OrderMapper.ToDto(order);
+    }
+
+    public async Task&lt;OrderDto&gt; GetAsync(OrderId orderId, CancellationToken cancellationToken)
+    {
+        var order = await LoadAsync(orderId, cancellationToken).ConfigureAwait(false);
+        return OrderMapper.ToDto(order);
+    }
+
+    public async Task&lt;OrderDto&gt; ConfirmAsync(OrderId orderId, CancellationToken cancellationToken)
+    {
+        var order = await LoadAsync(orderId, cancellationToken).ConfigureAwait(false);
+
+        order.Confirm(_clock.UtcNow);
+
+        await _orders.SaveAsync(order, cancellationToken).ConfigureAwait(false);
+
+        return OrderMapper.ToDto(order);
+    }
+
+    public async Task&lt;OrderDto&gt; CancelAsync(OrderId orderId, string reason, CancellationToken cancellationToken)
+    {
+        var order = await LoadAsync(orderId, cancellationToken).ConfigureAwait(false);
+
+        order.Cancel(reason, _clock.UtcNow);
+
+        await _orders.SaveAsync(order, cancellationToken).ConfigureAwait(false);
+
+        return OrderMapper.ToDto(order);
+    }
+
+    private async Task&lt;Order&gt; LoadAsync(OrderId orderId, CancellationToken cancellationToken)
+    {
+        var order = await _orders.FindAsync(orderId, cancellationToken).ConfigureAwait(false);
+        return order ?? throw new OrderNotFoundException(orderId);
+    }
+}</code></pre>
+        </div>
+
+        <p>
+          Маппер <code>OrderMapper</code> — статический класс с циклом вместо LINQ: в главе 3
+          мы посчитаем, во что обходится «красивый» <code>Select</code> на горячем пути.
+        </p>
+
+        <div class="file-path">src/Zono.Application/DependencyInjection.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Microsoft.Extensions.DependencyInjection;
+using Zono.Application.Orders;
+
+namespace Zono.Application;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddApplication(this IServiceCollection services)
+    {
+        services.AddScoped&lt;OrderService&gt;();
+        return services;
+    }
+}</code></pre>
+        </div>
+
+        <h2 id="s1-8">1.8 Адаптер: репозиторий в памяти</h2>
+
+        <p>
+          Первый адаптер намеренно простой: он ведёт себя как будущая БД (ошибка на дубль,
+          явный <code>Save</code>), но не требует инфраструктуры.
+        </p>
+
+        <div class="file-path">src/Zono.Infrastructure/Persistence/InMemory/InMemoryOrderRepository.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using System.Collections.Concurrent;
+using Zono.Application.Abstractions;
+using Zono.Domain.Ordering;
+
+namespace Zono.Infrastructure.Persistence.InMemory;
+
+/// &lt;summary&gt;
+/// Первая (намеренно простая) реализация порта. Потокобезопасна на уровне словаря,
+/// но хранит ссылки на агрегаты: это допустимо для walking skeleton и тестов,
+/// пока нет БД. В главе 4 читающая модель станет отдельной и неизменяемой,
+/// а в главе 7 появится настоящий PostgreSQL-репозиторий на Dapper.
+/// &lt;/summary&gt;
+public sealed class InMemoryOrderRepository : IOrderRepository
+{
+    private readonly ConcurrentDictionary&lt;OrderId, Order&gt; _orders = new();
+
+    public Task AddAsync(Order order, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!_orders.TryAdd(order.Id, order))
+        {
+            throw new InvalidOperationException($"Order {order.Id} already exists.");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task&lt;Order?&gt; FindAsync(OrderId orderId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        _orders.TryGetValue(orderId, out var order);
+        return Task.FromResult(order);
+    }
+
+    public Task SaveAsync(Order order, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!_orders.ContainsKey(order.Id))
+        {
+            throw new InvalidOperationException(
+                $"Order {order.Id} does not exist and cannot be saved.");
+        }
+
+        _orders[order.Id] = order;
+        return Task.CompletedTask;
+    }
+}</code></pre>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Честно об упрощении</span>
+          Адаптер хранит <em>ссылки</em> на агрегаты, а не копии. Значит «сохранение» фактически
+          не нужно — объект уже изменён в памяти. Для скелета это удобно, но в главе 4 мы
+          введём неизменяемые снимки, а в главе 7 <code>SaveAsync</code> станет настоящим
+          <code>UPDATE</code> с проверкой версии.
+        </div>
+
+        <div class="file-path">src/Zono.Infrastructure/DependencyInjection.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Zono.Application.Abstractions;
+using Zono.Infrastructure.Persistence.InMemory;
+using Zono.Infrastructure.Time;
+
+namespace Zono.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services)
+    {
+        services.TryAddSingleton&lt;IClock, SystemClock&gt;();
+        services.AddSingleton&lt;IOrderRepository, InMemoryOrderRepository&gt;();
+        return services;
+    }
+}</code></pre>
+        </div>
+
+        <h2 id="s1-9">1.9 HTTP-граница: контракты, ошибки, эндпоинты</h2>
+
+        <p>
+          Слой API тонкий: десериализовать, вызвать сценарий, вернуть ответ. Вся «умность» — ниже.
+        </p>
+
+        <div class="file-path">src/Zono.Api/Contracts/OrderRequests.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Zono.Application.Orders;
+
+namespace Zono.Api.Contracts;
+
+/// &lt;summary&gt;
+/// HTTP-контракт специально отделён от команды Application:
+/// API можно менять (переименовать поле, добавить версию), не ломая сценарии.
+/// &lt;/summary&gt;
+public sealed record CreateOrderRequest(
+    string CustomerId,
+    string Currency,
+    IReadOnlyList&lt;CreateOrderLineRequest&gt; Lines)
+{
+    public CreateOrderCommand ToCommand()
+    {
+        var lines = new CreateOrderLine[Lines.Count];
+        for (var i = 0; i &lt; lines.Length; i++)
+        {
+            var line = Lines[i];
+            lines[i] = new CreateOrderLine(line.Sku, line.Quantity, line.UnitPrice);
+        }
+
+        return new CreateOrderCommand(CustomerId, Currency, lines);
+    }
+}
+
+public sealed record CreateOrderLineRequest(string Sku, int Quantity, decimal UnitPrice);
+
+public sealed record CancelOrderRequest(string Reason);</code></pre>
+        </div>
+
+        <p>
+          Исключения превращаются в RFC 9457 ProblemDetails через <code>IExceptionHandler</code> —
+          это стандартный механизм .NET 8, без самописного middleware.
+        </p>
+
+        <div class="file-path">src/Zono.Api/Errors/DomainExceptionHandler.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Mvc;
+using Zono.Domain.Common;
+
+namespace Zono.Api.Errors;
+
+/// &lt;summary&gt;
+/// Единая точка превращения исключений в ProblemDetails.
+/// Домен не знает про HTTP: он бросает DomainException, а статус выбирает граница.
+/// &lt;/summary&gt;
+public sealed class DomainExceptionHandler : IExceptionHandler
+{
+    private readonly IProblemDetailsService _problemDetails;
+
+    public DomainExceptionHandler(IProblemDetailsService problemDetails)
+    {
+        _problemDetails = problemDetails;
+    }
+
+    public async ValueTask&lt;bool&gt; TryHandleAsync(
+        HttpContext httpContext,
+        Exception exception,
+        CancellationToken cancellationToken)
+    {
+        if (exception is not DomainException domainException)
+        {
+            return false;
+        }
+
+        httpContext.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+
+        return await _problemDetails.TryWriteAsync(new ProblemDetailsContext
+        {
+            HttpContext = httpContext,
+            Exception = exception,
+            ProblemDetails = new ProblemDetails
+            {
+                Status = StatusCodes.Status422UnprocessableEntity,
+                Title = "Domain rule violated",
+                Detail = domainException.Message,
+                Type = "https://httpstatuses.io/422",
+            },
+        });
+    }
+}</code></pre>
+        </div>
+
+        <p>
+          Аналогичный <code>OrderNotFoundExceptionHandler</code> отдаёт 404. Ключевая идея:
+          <strong>404 — это состояние HTTP-ресурса, а 422 — нарушение бизнес-правила</strong>.
+        </p>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Реальный баг, который поймал smoke-тест</span>
+          Первая версия отдавала <code>id</code> как <code>{"value":"323945d3-..."}</code>:
+          сериализатор видел <code>record struct OrderId(Guid Value)</code> и разворачивал его
+          в объект. Лечится не «переименованием поля», а конвертером на границе — тип остаётся
+          строгим внутри, а на проводе это плоская строка из 32 hex-символов.
+        </div>
+
+        <div class="file-path">src/Zono.Api/Serialization/OrderIdJsonConverter.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using System.Text.Json;
+using System.Text.Json.Serialization;
+using Zono.Domain.Ordering;
+
+namespace Zono.Api.Serialization;
+
+/// &lt;summary&gt;
+/// Формат идентификатора на проводе - плоская строка, а не {"value": "..."}.
+/// Тип остаётся строгим внутри приложения, представление контролирует граница.
+/// &lt;/summary&gt;
+public sealed class OrderIdJsonConverter : JsonConverter&lt;OrderId&gt;
+{
+    public override OrderId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var value = reader.GetString();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new JsonException("Order id must be a non-empty string.");
+        }
+
+        return OrderId.Parse(value);
+    }
+
+    public override void Write(Utf8JsonWriter writer, OrderId value, JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value.ToString());
+    }
+}</code></pre>
+        </div>
+
+        <div class="file-path">src/Zono.Api/Endpoints/OrderEndpoints.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Zono.Api.Contracts;
+using Zono.Application.Orders;
+using Zono.Domain.Ordering;
+
+namespace Zono.Api.Endpoints;
+
+/// &lt;summary&gt;
+/// Тонкий HTTP-слой: разобрать запрос, вызвать use case, вернуть ответ.
+/// Никаких бизнес-проверок здесь нет - они в домене.
+/// &lt;/summary&gt;
+public static class OrderEndpoints
+{
+    public static IEndpointRouteBuilder MapOrderEndpoints(this IEndpointRouteBuilder app)
+    {
+        var orders = app.MapGroup("/api/orders").WithTags("Orders");
+
+        orders.MapPost("/", async (
+            CreateOrderRequest request,
+            OrderService service,
+            CancellationToken cancellationToken) =&gt;
+        {
+            var order = await service.CreateAsync(request.ToCommand(), cancellationToken);
+            return Results.Created($"/api/orders/{order.Id}", order);
+        });
+
+        orders.MapGet("/{id}", async (
+            string id,
+            OrderService service,
+            CancellationToken cancellationToken) =&gt;
+        {
+            var order = await service.GetAsync(OrderId.Parse(id), cancellationToken);
+            return Results.Ok(order);
+        });
+
+        orders.MapPost("/{id}/confirm", async (
+            string id,
+            OrderService service,
+            CancellationToken cancellationToken) =&gt;
+        {
+            var order = await service.ConfirmAsync(OrderId.Parse(id), cancellationToken);
+            return Results.Ok(order);
+        });
+
+        orders.MapPost("/{id}/cancel", async (
+            string id,
+            CancelOrderRequest request,
+            OrderService service,
+            CancellationToken cancellationToken) =&gt;
+        {
+            var order = await service.CancelAsync(OrderId.Parse(id), request.Reason, cancellationToken);
+            return Results.Ok(order);
+        });
+
+        return app;
+    }
+}</code></pre>
+        </div>
+
+        <p>
+          Обратите внимание на <code>CancellationToken</code> в каждом обработчике. Minimal API
+          подставляет туда <code>HttpContext.RequestAborted</code>: если клиент отвалился,
+          отмена дойдёт до репозитория и до БД (глава 11 разберёт это до конца).
+        </p>
+
+        <div class="file-path">src/Zono.Api/Program.cs</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using System.Text.Json.Serialization;
+using Zono.Api.Endpoints;
+using Zono.Api.Errors;
+using Zono.Api.Serialization;
+using Zono.Application;
+using Zono.Infrastructure;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Enum'ы в JSON - строками: контракт читаемее и устойчивее к перестановке значений.
+// OrderId - плоской строкой, без обёртки {"value": ...}.
+builder.Services.ConfigureHttpJsonOptions(options =&gt;
+{
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    options.SerializerOptions.Converters.Add(new OrderIdJsonConverter());
+});
+
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler&lt;DomainExceptionHandler&gt;();
+builder.Services.AddExceptionHandler&lt;OrderNotFoundExceptionHandler&gt;();
+
+builder.Services.AddApplication();
+builder.Services.AddInfrastructure();
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+
+app.MapGet("/health", () =&gt; Results.Ok(new { status = "ok", service = "zono-api" }));
+app.MapOrderEndpoints();
+
+app.Run();
+
+/// &lt;summary&gt;Маркер для WebApplicationFactory в интеграционных тестах.&lt;/summary&gt;
+public partial class Program;</code></pre>
+        </div>
+
+        <h2 id="s1-10">1.10 Тесты: что именно проверяем</h2>
+
+        <p>
+          Тесты делятся на два уровня: домен (правила) и сценарий (взаимодействие с портами).
+          Домен тестируется напрямую, без моков и инфраструктуры — поэтому быстро.
+        </p>
+
+        <div class="file-path">tests/Zono.Domain.Tests/Ordering/OrderTests.cs (фрагмент)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">[Fact]
+public void Create_calculates_total_and_starts_in_pending()
+{
+    var order = CreateOrder();
+
+    Assert.Equal(249.90m, order.Total.Amount);
+    Assert.Equal(OrderStatus.Pending, order.Status);
+    Assert.Equal(1, order.Version);
+    Assert.Equal(2, order.Lines.Count);
+}
+
+[Fact]
+public void Cancel_is_forbidden_after_shipping()
+{
+    var order = CreateOrder();
+    order.Confirm(Now);
+    order.MarkPaid(Now);
+    order.Ship(Now);
+
+    var exception = Assert.Throws&lt;DomainException&gt;(
+        () =&gt; order.Cancel("customer changed mind", Now));
+
+    Assert.Contains("after shipping", exception.Message);
+    Assert.Equal(OrderStatus.Shipped, order.Status);
+}</code></pre>
+        </div>
+
+        <div class="file-path">tests/Zono.Application.Tests/Orders/OrderServiceTests.cs (фрагмент)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">private sealed class FixedClock(DateTimeOffset now) : IClock
+{
+    public DateTimeOffset UtcNow { get; } = now;
+}
+
+[Fact]
+public async Task Create_persists_order_and_returns_dto()
+{
+    var repository = new InMemoryOrderRepository();
+    var service = new OrderService(repository, new FixedClock(Now));
+
+    var dto = await service.CreateAsync(OneLineCommand(), CancellationToken.None);
+
+    Assert.Equal(59.97m, dto.Total);
+    var stored = await repository.FindAsync(dto.Id, CancellationToken.None);
+    Assert.NotNull(stored);
+}
+
+[Fact]
+public async Task Cancellation_token_is_honored_even_by_in_memory_adapter()
+{
+    var service = new OrderService(new InMemoryOrderRepository(), new FixedClock(Now));
+    using var cts = new CancellationTokenSource();
+    await cts.CancelAsync();
+
+    await Assert.ThrowsAnyAsync&lt;OperationCanceledException&gt;(
+        () =&gt; service.CreateAsync(OneLineCommand(), cts.Token));
+}</code></pre>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Проект</th><th>Тестов</th><th>Что покрыто</th></tr></thead>
+            <tbody>
+              <tr><td><code>Zono.Domain.Tests</code></td><td>19</td><td>деньги, валюта, инварианты, все переходы, отмена</td></tr>
+              <tr><td><code>Zono.Application.Tests</code></td><td>6</td><td>создание/чтение/подтверждение/отмена, 404, отмена по токену</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-tip">
+          <span class="callout-title">Почему <code>FixedClock</code>, а не <code>DateTimeOffset.UtcNow</code></span>
+          Домен принимает <code>now</code> параметром, сценарий берёт время из <code>IClock</code>.
+          В тестах время фиксировано, поэтому проверка <code>CreatedAt</code> и версий не зависит
+          от скорости машины.
+        </div>
+
+        <h2 id="s1-11">1.11 Проверка главы</h2>
+
+        <p>
+          Полная проверка — один скрипт: сборка без предупреждений, тесты и живой HTTP-сценарий
+          с проверкой кодов ответа.
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">./scripts/check-chapter-01.sh</code></pre>
+        </div>
+
+        <p>Ожидаемый вывод (сокращённо):</p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-text">== 1/4 build (warnings are errors)
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+== 2/4 unit tests
+Passed!  - Failed: 0, Passed: 19, ... - Zono.Domain.Tests.dll (net8.0)
+Passed!  - Failed: 0, Passed: 6,  ... - Zono.Application.Tests.dll (net8.0)
+== 3/4 start API on http://127.0.0.1:5199
+== 4/4 HTTP scenario
+PASS: chapter 1 is green (build, tests, HTTP contract)</code></pre>
+        </div>
+
+        <p>Что именно проверяет сценарий:</p>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Шаг</th><th>Ожидание</th></tr></thead>
+            <tbody>
+              <tr><td><code>POST /api/orders</code></td><td><code>201</code>, <code>id</code> — плоская строка из 32 hex, <code>total:201.00</code>, <code>status:"Pending"</code></td></tr>
+              <tr><td><code>GET /api/orders/{id}</code></td><td><code>200</code></td></tr>
+              <tr><td><code>POST .../confirm</code></td><td><code>200</code></td></tr>
+              <tr><td><code>POST .../cancel</code></td><td><code>200</code></td></tr>
+              <tr><td>повторный <code>confirm</code> после отмены</td><td><code>422</code> (нарушено правило перехода)</td></tr>
+              <tr><td><code>GET</code> несуществующего id</td><td><code>404</code></td></tr>
+              <tr><td><code>GET /api/orders/not-a-guid</code></td><td><code>422</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Если полная проверка недоступна</h3>
+        <ul class="checklist">
+          <li><code>dotnet build -warnaserror</code> зелёный, предупреждений нет.</li>
+          <li><code>dotnet test</code> зелёный; в отчёте 25 тестов.</li>
+          <li><code>GET /health</code> возвращает <code>{"status":"ok","service":"zono-api"}</code>.</li>
+          <li>Создание заказа с пустым списком позиций даёт <code>422</code> с текстом про «at least one line».</li>
+          <li>Отмена уже отгруженного заказа даёт <code>422</code> с текстом про «after shipping».</li>
+          <li>В ответе нет обёртки <code>{"value": ...}</code> вокруг id.</li>
+        </ul>
+
+        <h2 id="s1-12">1.12 Вопросы для самопроверки</h2>
+
+        <details class="interview">
+          <summary>Почему нарушение инварианта — это 422, а не 400?</summary>
+          <p>
+            400 означает, что запрос не удалось разобрать (битый JSON, отсутствует поле).
+            422 — «запрос понятен, но бизнес-правило не позволяет его выполнить»: нельзя отменить
+            отгруженный заказ, нельзя добавить позицию в подтверждённый. Клиенту полезно различать
+            эти два случая: в первом он правит формат, во втором — сценарий.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Зачем в агрегате поле <code>Version</code>, если БД ещё нет?</summary>
+          <p>
+            Это контракт будущей оптимистичной блокировки (глава 8). Если начать добавлять версию
+            позже, придётся менять и таблицу, и API, и проекции. Дешевле заложить сразу: версия
+            растёт на каждом изменении и отдаётся наружу.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Почему <code>FindAsync</code> возвращает <code>Order?</code>, а не бросает исключение?</summary>
+          <p>
+            «Не найдено» — нормальный исход для порта хранения. Решение, превращать ли его в 404,
+            принимает сценарий, у которого есть контекст. Исключение внутри репозитория сделало бы
+            нормальный путь дорогим (исключения — это дорого) и связало бы адаптер с HTTP-семантикой.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Где точка расширения, если завтра появится статус <code>Returned</code>?</summary>
+          <p>
+            В домене: значение в <code>OrderStatus</code>, метод <code>Return</code> с проверкой
+            исходного состояния, тест на запрещённые переходы. Слой API и БД не меняются, кроме
+            маппинга (в БД статус — число, в главе 7 добавим CHECK-ограничение). Если бы логика
+            жила в контроллере, пришлось бы править контроллер, а он про статусы знать не должен.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Что произойдёт, если клиент оборвёт соединение во время создания заказа?</summary>
+          <p>
+            Сработает <code>RequestAborted</code> → <code>CancellationToken</code> дойдёт до
+            репозитория, который бросит <code>OperationCanceledException</code>. Важный нюанс:
+            если отмена придёт после записи в БД, заказ всё равно создастся — поэтому в главе 8
+            появится идемпотентность по ключу, а в главе 11 — корректная обработка отмены.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Почему <code>OrderId</code> — struct, а <code>Order</code> — class?</summary>
+          <p>
+            <code>OrderId</code> — маленькое неизменяемое значение без идентичности: копировать его
+            дешевле, чем держать ссылку. <code>Order</code> — сущность с идентичностью, мутабельным
+            состоянием и инвариантами; он должен быть один на агрегат, а не копироваться по значению.
+            Глава 3 формализует это правило.
+          </p>
+        </details>
+
+        <details class="interview">
+          <summary>Чем плох вызов <code>DateTimeOffset.UtcNow</code> прямо в агрегате?</summary>
+          <p>
+            Домен становится недетерминированным: тест на «заказ создан в 10:00» невозможно
+            воспроизвести. Плюс появляется скрытая зависимость от системных часов, которую нельзя
+            подменить в интеграционном сценарии с «прошлым» временем.
+          </p>
+        </details>
+
+        <h3>Мост к главе 2</h3>
+        <p>
+          Требование F6 («список заказов по статусу и последние N») мы пока не выполнили:
+          репозиторий умеет только «дай по id». Можно было бы отфильтровать <code>Values</code>
+          словаря — и на тысяче заказов это даже будет работать. На миллионе — нет.
+          Глава 2 начинается с вопроса «сколько это стоит» и заканчивается индексом, который
+          отвечает на оба запроса без полного перебора.
+        </p>
+
+        <div class="chapter-nav">
+          <a class="btn btn-outline-secondary" href="../index.html">
+            <i class="bi bi-arrow-left me-1"></i>Оглавление
+          </a>
+          <a class="btn btn-primary" href="02-collections-and-complexity.html">
+            Глава 2. Структуры данных и сложность<i class="bi bi-arrow-right ms-1"></i>
+          </a>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <button id="nav-toggle" class="btn btn-primary nav-toggle" type="button" aria-label="Открыть меню">
+    <i class="bi bi-list fs-5"></i>
+  </button>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/languages/json.min.js"></script>
+  <script src="../assets/js/toc.js"></script>
+  <script src="../assets/js/book.js"></script>
+</body>
+</html>
