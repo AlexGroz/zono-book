@@ -3,14 +3,18 @@ using Zono.Domain.Common;
 namespace Zono.Domain.Ordering;
 
 /// <summary>
-/// Деньги - value object: сумма и валюта неизменяемы, сравниваются по значению.
-/// Складывать рубли с долларами нельзя - это ловит конструктор/методы.
+/// Деньги - value object и, начиная с главы 3, значимый тип (readonly record struct).
+/// Причина: деньги создаются на каждый пересчёт суммы и на каждую позицию заказа.
+/// Класс давал по объекту в куче на каждую операцию; struct живёт на стеке/в регистрах.
+///
+/// Ограничение: default(Money) невалиден (Currency == null). Внутри домена деньги
+/// создаются только через конструктор или <see cref="Zero"/>, а наружу тип не выходит.
 /// </summary>
-public sealed record Money
+public readonly record struct Money
 {
-    public decimal Amount { get; }
-
-    public string Currency { get; }
+    private const string Rub = "RUB";
+    private const string Usd = "USD";
+    private const string Eur = "EUR";
 
     public Money(decimal amount, string currency)
     {
@@ -19,14 +23,13 @@ public sealed record Money
             throw new DomainException("Money amount cannot be negative.");
         }
 
-        if (string.IsNullOrWhiteSpace(currency) || currency.Length != 3)
-        {
-            throw new DomainException($"Currency must be a 3-letter code, but was '{currency}'.");
-        }
-
         Amount = amount;
-        Currency = currency.ToUpperInvariant();
+        Currency = NormalizeCurrency(currency);
     }
+
+    public decimal Amount { get; }
+
+    public string Currency { get; }
 
     public static Money Zero(string currency) => new(0m, currency);
 
@@ -47,6 +50,35 @@ public sealed record Money
     }
 
     public override string ToString() => $"{Amount:0.00} {Currency}";
+
+    /// <summary>
+    /// Нормализация без аллокации: возвращаем заранее созданный литерал,
+    /// а не результат ToUpperInvariant() (который создавал новую строку на каждый вызов).
+    /// </summary>
+    private static string NormalizeCurrency(string currency)
+    {
+        if (string.IsNullOrWhiteSpace(currency))
+        {
+            throw new DomainException("Currency is required.");
+        }
+
+        if (currency.Equals(Rub, StringComparison.OrdinalIgnoreCase))
+        {
+            return Rub;
+        }
+
+        if (currency.Equals(Usd, StringComparison.OrdinalIgnoreCase))
+        {
+            return Usd;
+        }
+
+        if (currency.Equals(Eur, StringComparison.OrdinalIgnoreCase))
+        {
+            return Eur;
+        }
+
+        throw new DomainException($"Unsupported currency '{currency}'. Supported: RUB, USD, EUR.");
+    }
 
     private void EnsureSameCurrency(Money other)
     {

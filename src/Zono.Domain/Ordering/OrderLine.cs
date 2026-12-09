@@ -3,9 +3,11 @@ using Zono.Domain.Common;
 namespace Zono.Domain.Ordering;
 
 /// <summary>
-/// Позиция заказа. Неизменяемая: любое изменение количества - это новая позиция.
+/// Позиция заказа. Неизменяемая и значимая (readonly record struct):
+/// список позиций - это непрерывный массив значений, без указателей и объектов в куче.
+/// Любое изменение количества - это новая позиция.
 /// </summary>
-public sealed record OrderLine
+public readonly record struct OrderLine
 {
     public OrderLine(string sku, int quantity, Money unitPrice)
     {
@@ -21,7 +23,7 @@ public sealed record OrderLine
 
         Sku = sku.Trim();
         Quantity = quantity;
-        UnitPrice = unitPrice ?? throw new DomainException("Order line requires a unit price.");
+        UnitPrice = unitPrice;
     }
 
     public string Sku { get; }

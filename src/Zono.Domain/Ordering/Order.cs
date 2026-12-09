@@ -10,6 +10,7 @@ namespace Zono.Domain.Ordering;
 public sealed class Order
 {
     private readonly List<OrderLine> _lines;
+    private Money _total;
 
     private Order(OrderId id, string customerId, string currency, List<OrderLine> lines, DateTimeOffset now)
     {
@@ -21,6 +22,7 @@ public sealed class Order
         CreatedAt = now;
         UpdatedAt = now;
         Version = 1;
+        _total = CalculateTotal();
     }
 
     public OrderId Id { get; }
@@ -43,20 +45,11 @@ public sealed class Order
 
     public IReadOnlyList<OrderLine> Lines => _lines;
 
-    /// <summary>Сумма заказа. Считается на лету - оптимизируем это в главе 3.</summary>
-    public Money Total
-    {
-        get
-        {
-            var total = Money.Zero(Currency);
-            foreach (var line in _lines)
-            {
-                total = total.Add(line.Total);
-            }
-
-            return total;
-        }
-    }
+    /// <summary>
+    /// Сумма заказа. Считается один раз при изменении состава:
+    /// Money теперь struct, поэтому кэш не создаёт объектов, а чтение - O(1).
+    /// </summary>
+    public Money Total => _total;
 
     public static Order Create(string customerId, string currency, IEnumerable<OrderLine> lines, DateTimeOffset now)
     {
@@ -101,6 +94,7 @@ public sealed class Order
         }
 
         _lines.Add(line);
+        _total = CalculateTotal();
         Touch(now);
     }
 
@@ -137,6 +131,17 @@ public sealed class Order
 
         Status = next;
         Touch(now);
+    }
+
+    private Money CalculateTotal()
+    {
+        var total = Money.Zero(Currency);
+        foreach (var line in _lines)
+        {
+            total = total.Add(line.Total);
+        }
+
+        return total;
     }
 
     private void Touch(DateTimeOffset now)

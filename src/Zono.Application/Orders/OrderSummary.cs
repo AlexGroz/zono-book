@@ -4,10 +4,10 @@ namespace Zono.Application.Orders;
 
 /// <summary>
 /// Элемент читающей модели: только то, что нужно списку, без позиций и служебных полей.
-/// В главе 3 превратится в readonly struct - список из тысяч элементов не должен
-/// превращаться в тысячи объектов в куче.
+/// С главы 3 это readonly record struct: список из десятков тысяч элементов - это один
+/// непрерывный массив значений, а не лес объектов в куче.
 /// </summary>
-public sealed record OrderSummary(
+public readonly record struct OrderSummary(
     OrderId Id,
     string CustomerId,
     OrderStatus Status,

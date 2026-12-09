@@ -1,5 +1,6 @@
 using Zono.Api.Contracts;
 using Zono.Application.Orders;
+using Zono.Application.Orders.Formatting;
 using Zono.Domain.Ordering;
 
 namespace Zono.Api.Endpoints;
@@ -36,6 +37,19 @@ public static class OrderEndpoints
         {
             var items = await service.GetLatestAsync(limit ?? 10, cancellationToken);
             return Results.Ok(new { count = items.Count, items });
+        });
+
+        // Экспорт без промежуточных объектов: форматирование идёт в арендованный буфер,
+        // наружу уходит одна строка. Полностью zero-copy вариант - через PipeWriter (упражнение).
+        orders.MapGet("/export", async (
+            int? limit,
+            OrderService service,
+            OrderSummaryCsvBuilder csvBuilder,
+            CancellationToken cancellationToken) =>
+        {
+            var items = await service.GetLatestAsync(limit ?? 100, cancellationToken);
+            var csv = csvBuilder.Build(items);
+            return Results.Text(csv, "text/csv; charset=utf-8");
         });
 
         orders.MapPost("/", async (
