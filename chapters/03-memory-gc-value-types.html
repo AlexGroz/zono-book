@@ -743,6 +743,30 @@ PASS: chapter 3 is green (value types, Span formatting, CSV export)</code></pre>
           <li>Повторный <code>Verify</code> по коду: нигде в горячем пути нет <code>ToString()</code> и <code>$""</code>.</li>
         </ul>
 
+        <h2 id="s3-git">Git: что и когда коммитить</h2>
+
+        <p>Здесь важно разделить «изменил типы» и «оптимизировал форматирование» (scope <code>ch03</code>):</p>
+        <ol>
+          <li><strong>Типы:</strong> <code>refactor(ch03): make money and order line readonly structs</code>.</li>
+          <li><strong>Форматирование:</strong> <code>perf(ch03): format csv rows without allocations</code>.</li>
+          <li><strong>Доказательства + зелёная проверка:</strong>
+            <code>test(ch03): assert zero allocations on hot paths</code>, затем <code>git push</code>.</li>
+        </ol>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">git diff --stat                       # сколько файлов задел рефакторинг типов
+git commit -m "refactor(ch03): make money and order line readonly structs"
+
+git diff solution -- src/Zono.Application/Orders/Formatting/OrderSummaryFormatter.cs</code></pre>
+        </div>
+
+        <div class="callout callout-tip">
+          <span class="callout-title">Зачем отдельно test-коммит</span>
+          Через месяц вопрос «когда мы доказали, что путь не аллоцирует?» решается
+          <code>git log --oneline --grep="zero allocations"</code>. Если тесты лежат в том же
+          коммите, что и оптимизация, — такого ответа нет.
+        </div>
+
         <h2 id="s3-8">3.8 Вопросы для самопроверки</h2>
 
         <details class="interview">

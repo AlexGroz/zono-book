@@ -137,7 +137,8 @@ body {
 }
 
 .toc-num {
-  flex: 0 0 1.6rem;
+  flex: 0 0 auto;
+  min-width: 1.6rem;
   font-variant-numeric: tabular-nums;
   color: var(--bs-secondary-color);
 }

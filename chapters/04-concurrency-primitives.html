@@ -526,6 +526,28 @@ PASS: chapter 4 is green (lock-free reads, bounded queue, async projection)</cod
           <li>После 20 созданных заказов диагностика показывает глубину очереди 0.</li>
         </ul>
 
+        <h2 id="s4-git">Git: что и когда коммитить</h2>
+
+        <p>Здесь коммиты отражают смену модели конкурентности (scope <code>ch04</code>):</p>
+        <ol>
+          <li><strong>Снимки:</strong> <code>feat(ch04): publish immutable index snapshots</code>.</li>
+          <li><strong>Очередь и воркер:</strong> <code>feat(ch04): project orders through a bounded channel</code>.</li>
+          <li><strong>Стресс-тесты + зелёная проверка:</strong>
+            <code>test(ch04): stress readers and writers of the index</code>, затем <code>git push</code>.</li>
+        </ol>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">git show --stat HEAD        # в коммите именно то, что ожидали?
+git diff solution -- src/Zono.Infrastructure/Queues/InMemoryOrderProjectionQueue.cs
+git log --oneline -5</code></pre>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">Не смешивайте</span>
+          Переход на снимки и добавление очереди — разные коммиты. Если тест на конкурентность
+          упал, вы будете точно знать, какая из двух правок виновата.
+        </div>
+
         <h2 id="s4-8">4.8 Вопросы для самопроверки</h2>
 
         <details class="interview">

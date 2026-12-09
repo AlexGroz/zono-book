@@ -691,6 +691,29 @@ PASS: chapter 2 is green (index, read model, list endpoints)</code></pre>
           <li>Повторный <code>Upsert</code> того же заказа не увеличивает <code>count</code>.</li>
         </ul>
 
+        <h2 id="s2-git">Git: что и когда коммитить</h2>
+
+        <p>В этой главе две точки коммита (scope <code>ch02</code>):</p>
+        <ol>
+          <li><strong>Индекс и его тесты:</strong>
+            <code>feat(ch02): add order index with status buckets and top-n</code>.</li>
+          <li><strong>Проекция и эндпоинты + зелёная проверка:</strong>
+            <code>feat(ch02): serve order lists from the read model</code>, затем <code>git push</code>.</li>
+        </ol>
+        <p>
+          Отдельный коммит, который часто забывают:
+          <code>test(ch02): prove top-k is cheaper than full sort</code> — тест сложности это
+          самостоятельный результат, его видно в истории.
+        </p>
+
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">git add src/Zono.Core/Indexing/OrderIndex.cs
+git commit -m "feat(ch02): add order index with status buckets and top-n"
+
+git diff solution -- src/Zono.Core/Indexing/OrderIndex.cs   # ваша реализация vs эталон
+git log --oneline --graph -10</code></pre>
+        </div>
+
         <h2 id="s2-8">2.8 Вопросы для самопроверки</h2>
 
         <details class="interview">
