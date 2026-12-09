@@ -239,6 +239,12 @@ Refs: chapter 2, section 2.5</code></pre>
           </table>
         </div>
 
+        <p>
+          Эти шесть команд продублированы в каждой главе — чек-листом «Проверки до и после коммита»
+          в разделе «Git: что и когда коммитить». Читателю не нужно помнить их с этой страницы:
+          список встречается там, где делается коммит.
+        </p>
+
         <h2 id="s-git-5">Сверка с эталоном: diff, checkout, restore</h2>
 
         <p>
@@ -378,7 +384,11 @@ git diff origin/my-work..HEAD --stat
         <h2 id="s-git-9">Чек-лист «глава сдана»</h2>
         <ul class="checklist">
           <li><code>git status</code> чистый (или остались только осознанные изменения).</li>
+          <li>Перед коммитом <code>git diff</code> и <code>git diff --staged</code> просмотрены:
+            в индекс попало только то, что нужно.</li>
           <li><code>git log --oneline -5</code> читается: тип, scope, понятное описание.</li>
+          <li>После коммита <code>git show --stat HEAD</code> проверен: ожидаемые файлы и объём.</li>
+          <li><code>git log --oneline --graph</code> просмотрен: история читается как шаги главы.</li>
           <li>Коммиты атомарные: «каркас», «логика», «интеграция», «проверка» — отдельно.</li>
           <li>Ветка запушена (<code>git log origin/my-work..HEAD</code> пуст).</li>
           <li><code>git diff solution -- &lt;ваш файл&gt;</code> просмотрен: отличия объяснимы.</li>

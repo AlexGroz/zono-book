@@ -545,6 +545,10 @@ PASS: chapter 4 is green (lock-free reads, bounded queue, async projection)</cod
           <li>Очередь создаётся с <code>BoundedChannelFullMode.Wait</code> и ненулевой capacity.</li>
           <li>Тест backpressure: второй <code>EnqueueAsync</code> не завершается, пока не прочитан первый.</li>
           <li>После 20 созданных заказов диагностика показывает глубину очереди 0.</li>
+          <li>Коммит сделан по ритуалу: <code>git status</code> → <code>git diff</code> →
+            <code>git diff --staged</code> → <code>git log --oneline -5</code>, затем
+            <code>git show --stat HEAD</code> и <code>git log --oneline --graph</code>
+            (список — в разделе «Git: что и когда коммитить»).</li>
         </ul>
 
         <h2 id="s4-git">Git: что и когда коммитить</h2>
@@ -586,6 +590,22 @@ git diff solution -- src/Zono.Infrastructure/Queues/InMemoryOrderProjectionQueue
 git log --oneline -5
 </code></pre>
         </div>
+
+        <h3>Проверки до и после коммита</h3>
+        <p>
+          Ритуал одинаковый в каждой главе: четыре команды до коммита, две — после. Подробная таблица
+          «что должно быть в выводе» — в разделе
+          <a href="00-git-workflow.html#s-git-4">«Что смотреть до и после коммита»</a> страницы «Git-ритм».
+        </p>
+        <ul class="checklist">
+          <li><strong>До коммита:</strong> <code>git status</code> — в списке только файлы этой главы, без <code>bin/</code> и <code>obj/</code>.</li>
+          <li><strong>До коммита:</strong> <code>git diff</code> — построчно ровно то, что вы хотели изменить.</li>
+          <li><strong>До коммита:</strong> <code>git diff --staged</code> — в индексе нет случайных файлов: именно это уйдёт в коммит.</li>
+          <li><strong>До коммита:</strong> <code>git log --oneline -5</code> — сообщение в стиле последних пяти коммитов.</li>
+          <li><strong>После коммита:</strong> <code>git show --stat HEAD</code> — ожидаемые файлы и объём, ничего лишнего.</li>
+          <li><strong>После коммита:</strong> <code>git log --oneline --graph</code> — история читается как шаги главы, а не «сделал всё».</li>
+          <li><strong>После push:</strong> <code>git log origin/my-work..HEAD --oneline</code> пуст; <code>git diff solution -- &lt;ваш файл&gt;</code> — отличия от эталона объяснимы.</li>
+        </ul>
 
         <div class="callout callout-warn">
           <span class="callout-title">Не смешивайте</span>
