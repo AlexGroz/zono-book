@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Ядро домена: чистая модель, ноль зависимостей от инфраструктуры. -->
+  <PropertyGroup>
+    <RootNamespace>Zono.Domain</RootNamespace>
+    <AssemblyName>Zono.Domain</AssemblyName>
+  </PropertyGroup>
+
+</Project>

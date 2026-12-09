@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Адаптеры: in-memory реализация сейчас, Dapper/PostgreSQL и Kafka - в следующих главах. -->
+  <PropertyGroup>
+    <RootNamespace>Zono.Infrastructure</RootNamespace>
+    <AssemblyName>Zono.Infrastructure</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Zono.Domain\Zono.Domain.csproj" />
+    <ProjectReference Include="..\Zono.Application\Zono.Application.csproj" />
+    <ProjectReference Include="..\Zono.Core\Zono.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Zono.Infrastructure.Tests" />
+  </ItemGroup>
+
+</Project>

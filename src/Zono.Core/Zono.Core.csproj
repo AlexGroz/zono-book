@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Платформенное ядро: индексы, структуры данных, примитивы конкурентности (главы 2-5). -->
+  <PropertyGroup>
+    <RootNamespace>Zono.Core</RootNamespace>
+    <AssemblyName>Zono.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Zono.Domain\Zono.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Zono.Core.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Zono.Infrastructure.Tests</RootNamespace>
+    <AssemblyName>Zono.Infrastructure.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Zono.Domain\Zono.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Zono.Core\Zono.Core.csproj" />
+    <ProjectReference Include="..\..\src\Zono.Application\Zono.Application.csproj" />
+    <ProjectReference Include="..\..\src\Zono.Infrastructure\Zono.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

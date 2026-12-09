@@ -1,0 +1,23 @@
+## Build artifacts
+bin/
+obj/
+artifacts/
+
+## IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+## Test / coverage
+TestResults/
+coverage*.xml
+coverage*.json
+
+## BenchmarkDotNet
+BenchmarkDotNet.Artifacts/
+
+## OS
+.DS_Store
+Thumbs.db
