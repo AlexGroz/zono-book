@@ -553,6 +553,57 @@ orders.MapGet("/latest", async (
 
         <h2 id="s2-7">2.7 Проверка главы</h2>
 
+        <h3>Руками: консоль и логи</h3>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash"># тесты индекса и сложности — с подробным выводом
+dotnet test --filter "FullyQualifiedName~OrderIndex|FullyQualifiedName~CollectionComplexity" \
+  --logger "console;verbosity=detailed"</code></pre>
+        </div>
+        <p>
+          В выводе должно быть <code>Passed!</code> без <code>Failed</code>. Если тест сложности
+          упал — смотрите сообщение вида <code>top-10: N сравнений против M у полной сортировки</code>:
+          оно показывает, во сколько раз куча дешевле полной сортировки.
+        </p>
+        <p>
+          Затем поднимите API (<code>dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080</code>)
+          и создайте 2–3 заказа. В консоли не должно быть <code>fail:</code> и
+          <code>Unhandled exception</code>.
+        </p>
+
+        <h3>Руками: отладчик</h3>
+        <ol>
+          <li>Breakpoint в <code>OrderIndex.Latest</code> (<code>src/Zono.Core/Indexing/OrderIndex.cs</code>)
+            на строке с <code>var heap = new PriorityQueue...</code>.</li>
+          <li>Отправьте <code>GET /api/orders/latest?limit=5</code>. В Watch: <code>count</code> = 5,
+            после наполнения — <code>heap.Count</code> ≤ <code>count</code> на каждой итерации
+            (это и есть инвариант top-N).</li>
+          <li>Breakpoint в <code>OrderIndex.Upsert</code>: при создании заказа
+            <code>_byId.Count</code> растёт на 1, а в <code>_byStatus</code> появляется запись
+            <code>Pending → {id}</code>.</li>
+          <li>После <code>confirm</code> тот же breakpoint: заказ уходит из корзины Pending и
+            появляется в Confirmed — в Locals видно <code>previous</code> = Pending.</li>
+        </ol>
+
+        <h3>Руками: Postman / HTTP-клиент</h3>
+        <p>Папка «Глава 2. Списки и сложность» в <code>http/zono.postman_collection.json</code>:</p>
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Запрос</th><th>Ожидание</th></tr></thead>
+            <tbody>
+              <tr><td><code>GET /api/orders?status=Confirmed&amp;limit=20</code></td><td><code>200</code>, есть <code>count</code> и <code>items</code>; все элементы в статусе Confirmed</td></tr>
+              <tr><td><code>GET /api/orders/latest?limit=5</code></td><td><code>200</code>, ≤ 5 элементов, первые — самые новые</td></tr>
+              <tr><td><code>GET /api/orders?limit=999999</code></td><td><code>200</code>, ≤ 200 элементов (clamp)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Проверка порядка «вручную»: создайте заказы A, B, C (C последним) и убедитесь, что
+          <code>latest</code> отдаёт C, B, A. Эквивалент без Postman:
+          <code>curl -s 'http://127.0.0.1:5080/api/orders/latest?limit=3'</code>.
+        </p>
+
+        <h3>Автоматически: скрипт главы</h3>
+
         <div class="code-wrap">
           <pre class="code"><code class="language-bash">./scripts/check-chapter-02.sh</code></pre>
         </div>

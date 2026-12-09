@@ -598,6 +598,65 @@ Assert.Equal(0, allocated); // ожидание: операция не алло�
 
         <h2 id="s3-7">3.7 Проверка главы</h2>
 
+        <h3>Руками: консоль и логи</h3>
+        <p>
+          Убедитесь, что горячий путь не аллоцирует. Самый наглядный способ — распечатать
+          измерение прямо из теста:
+        </p>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">var allocated = Allocations.Measure(() =&gt;
+{
+    for (var i = 0; i &lt; 1_000; i++)
+    {
+        OrderSummaryFormatter.TryFormat(summary, buffer, out _);
+    }
+});
+
+Console.WriteLine($"allocated={allocated} bytes"); // ожидается 0</code></pre>
+        </div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">dotnet test --filter "FullyQualifiedName~allocates_nothing" \
+  --logger "console;verbosity=detailed"</code></pre>
+        </div>
+        <p>
+          В выводе — <code>allocated=0 bytes</code> и <code>Passed!</code>. Если увидели 40–176 байт,
+          проверьте, не вызываете ли <code>GC.KeepAlive(struct)</code> (он бокеит) и есть ли прогрев
+          перед замером.
+        </p>
+
+        <h3>Руками: отладчик</h3>
+        <ol>
+          <li>Breakpoint в <code>OrderSummaryFormatter.TryFormat</code> на строке
+            <code>written = writer.Written;</code>.</li>
+          <li>В Watch: <code>written</code> ≈ 55–60, <code>destination[..written].ToString()</code> —
+            готовая CSV-строка с id, клиентом, статусом, суммой <code>201.00</code> и ISO-датой.</li>
+          <li>Breakpoint в <code>Order.CalculateTotal</code>: после добавления позиции
+            <code>_total.Amount</code> = 201.00, при повторном вызове <code>Total</code> метод
+            больше не вызывается (кэш).</li>
+          <li>Пошагайте F10 по <code>Money.Add</code> — в Locals видно, что возвращается новый
+            struct, а не ссылка на объект.</li>
+        </ol>
+
+        <h3>Руками: Postman / HTTP-клиент</h3>
+        <p>Папка «Глава 3. CSV без аллокаций»:</p>
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Проверка</th><th>Ожидание</th></tr></thead>
+            <tbody>
+              <tr><td><code>GET /api/orders/export?limit=10</code></td><td><code>200</code>, <code>Content-Type: text/csv; charset=utf-8</code></td></tr>
+              <tr><td>первая строка тела</td><td><code>id,customer,status,total,createdAt</code></td></tr>
+              <tr><td>строка заказа</td><td>сумма с двумя знаками (<code>201.00</code>), дата в ISO 8601</td></tr>
+              <tr><td>валюта в заказе, созданном как <code>usd</code></td><td>в ответе создания <code>currency: "USD"</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          В Postman удобно нажать <em>Save Response → Save to a file</em> и открыть CSV в таблице.
+          Без Postman: <code>curl -s 'http://127.0.0.1:5080/api/orders/export?limit=2'</code>.
+        </p>
+
+        <h3>Автоматически: скрипт главы</h3>
+
         <div class="code-wrap">
           <pre class="code"><code class="language-bash">./scripts/check-chapter-03.sh</code></pre>
         </div>

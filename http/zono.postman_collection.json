@@ -1,0 +1,111 @@
+{
+  "info": {
+    "name": "Zono API — проверка глав 1–5",
+    "description": "Ручная проверка книги Zono: домен и API (гл. 1), списки (гл. 2), CSV (гл. 3), конкурентность (гл. 4), диагностика (гл. 5). Перед запуском: dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:5080" },
+    { "key": "orderId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Глава 1. Домен и API",
+      "item": [
+        {
+          "name": "health",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] } },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "create order",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/orders", "host": ["{{baseUrl}}"], "path": ["api", "orders"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"cust-42\",\n  \"currency\": \"rub\",\n  \"lines\": [ { \"sku\": \"SKU-1\", \"quantity\": 2, \"unitPrice\": 100.50 } ]\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201 Created', () => pm.response.to.have.status(201));", "const body = pm.response.json();", "pm.test('id is 32 hex', () => pm.expect(body.id).to.match(/^[0-9a-f]{32}$/));", "pm.test('total is 201.00', () => pm.expect(body.total).to.eql(201));", "pm.test('status Pending', () => pm.expect(body.status).to.eql('Pending'));", "pm.collectionVariables.set('orderId', body.id);"] } }]
+        },
+        {
+          "name": "get order by id",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/orders/{{orderId}}", "host": ["{{baseUrl}}"], "path": ["api", "orders", "{{orderId}}"] } },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "confirm",
+          "request": { "method": "POST", "url": { "raw": "{{baseUrl}}/api/orders/{{orderId}}/confirm", "host": ["{{baseUrl}}"], "path": ["api", "orders", "{{orderId}}", "confirm"] } },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('status Confirmed', () => pm.expect(pm.response.json().status).to.eql('Confirmed'));"] } }]
+        },
+        {
+          "name": "confirm twice — 422",
+          "request": { "method": "POST", "url": { "raw": "{{baseUrl}}/api/orders/{{orderId}}/confirm", "host": ["{{baseUrl}}"], "path": ["api", "orders", "{{orderId}}", "confirm"] } },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('422 Unprocessable Entity', () => pm.response.to.have.status(422));"] } }]
+        },
+        {
+          "name": "unknown order — 404",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/orders/00000000000000000000000000000000", "host": ["{{baseUrl}}"], "path": ["api", "orders", "00000000000000000000000000000000"] } },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('404 Not Found', () => pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "malformed id — 422",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/orders/not-a-guid", "host": ["{{baseUrl}}"], "path": ["api", "orders", "not-a-guid"] } },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('422 Unprocessable Entity', () => pm.response.to.have.status(422));"] } }]
+        },
+        {
+          "name": "empty lines — 422",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/orders", "host": ["{{baseUrl}}"], "path": ["api", "orders"] },
+            "body": { "mode": "raw", "raw": "{\n  \"customerId\": \"cust-42\",\n  \"currency\": \"RUB\",\n  \"lines\": []\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('422 Unprocessable Entity', () => pm.response.to.have.status(422));", "pm.test('at least one line', () => pm.expect(pm.response.json().detail).to.include('at least one line'));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "Глава 2. Списки и сложность",
+      "item": [
+        {
+          "name": "list by status",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/orders?status=Confirmed&limit=20", "host": ["{{baseUrl}}"], "path": ["api", "orders"], "query": [{ "key": "status", "value": "Confirmed" }, { "key": "limit", "value": "20" }] } },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('has count and items', () => { const b = pm.response.json(); pm.expect(b).to.have.property('count'); pm.expect(b).to.have.property('items'); });"] } }]
+        },
+        {
+          "name": "latest N",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/orders/latest?limit=5", "host": ["{{baseUrl}}"], "path": ["api", "orders", "latest"], "query": [{ "key": "limit", "value": "5" }] } },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('at most 5 items', () => pm.expect(pm.response.json().items.length).to.be.at.most(5));"] } }]
+        },
+        {
+          "name": "limit is clamped to 200",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/orders?limit=999999", "host": ["{{baseUrl}}"], "path": ["api", "orders"], "query": [{ "key": "limit", "value": "999999" }] } },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('no more than 200', () => pm.expect(pm.response.json().items.length).to.be.at.most(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "Глава 3. CSV без аллокаций",
+      "item": [
+        {
+          "name": "export csv",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/orders/export?limit=10", "host": ["{{baseUrl}}"], "path": ["api", "orders", "export"], "query": [{ "key": "limit", "value": "10" }] } },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('content-type text/csv', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv'));", "pm.test('header row', () => pm.expect(pm.response.text().split('\\n')[0]).to.eql('id,customer,status,total,createdAt'));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "Глава 5. Диагностика",
+      "item": [
+        {
+          "name": "diagnostics",
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/internal/diagnostics", "host": ["{{baseUrl}}"], "path": ["internal", "diagnostics"] } },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "const b = pm.response.json();", "pm.test('has counters', () => { pm.expect(b.metrics).to.have.property('indexed'); pm.expect(b.projectionQueue).to.have.property('capacity'); pm.expect(b.auditBuffer).to.have.property('capacity'); });", "pm.test('audit capacity 4096', () => pm.expect(b.auditBuffer.capacity).to.eql(4096));"] } }]
+        }
+      ]
+    }
+  ]
+}

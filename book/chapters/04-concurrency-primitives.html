@@ -403,6 +403,62 @@
 
         <h2 id="s4-7">4.7 Проверка главы</h2>
 
+        <h3>Руками: консоль и логи</h3>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080</code></pre>
+        </div>
+        <p>В консоли должны появиться строки воркеров:</p>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-text">info: Microsoft.Hosting.Lifetime[14]
+      Now listening on: http://127.0.0.1:5080
+info: Zono.Infrastructure.Workers.OrderProjectionWorker[0]
+      Order projection worker started
+info: Zono.Infrastructure.Workers.AuditFlushWorker[0]
+      Audit flush worker started</code></pre>
+        </div>
+        <p>
+          По <code>Ctrl+C</code> — <code>worker is stopping</code> и <code>worker stopped</code>.
+          Если воркер не стартовал, значит <code>AddHostedService</code> не зарегистрирован
+          или упал в <code>ExecuteAsync</code> (ищите <code>fail:</code>).
+        </p>
+
+        <h3>Руками: отладчик</h3>
+        <ol>
+          <li>Breakpoint в <code>OrderProjectionWorker.ExecuteAsync</code> внутри
+            <code>await foreach</code>. Создайте заказ: остановка произойдёт уже после ответа
+            <code>201</code> — это и есть асинхронная проекция. В Watch: <code>snapshot.Id</code>,
+            <code>snapshot.Status</code> = Pending, <code>snapshot.Version</code> = 1.</li>
+          <li>Breakpoint в <code>OrderIndex.Upsert</code> (цикл CAS): на каждой итерации
+            <code>current</code> и <code>next</code> различаются по ссылке;
+            <code>Interlocked.CompareExchange(...)</code> возвращает <code>current</code> при успехе
+            и другое значение при проигранной гонке (тогда цикл повторяется).</li>
+          <li>Breakpoint в <code>InMemoryOrderProjectionQueue.EnqueueAsync</code>: при заполненной
+            очереди (capacity 1024) вызов не завершается — это backpressure, а не зависание.</li>
+          <li>Окно исключений пустое. <code>OperationCanceledException</code> при остановке
+            не должно всплывать наружу — оно ловится в воркере.</li>
+        </ol>
+
+        <h3>Руками: Postman / HTTP-клиент</h3>
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Шаг</th><th>Ожидание</th></tr></thead>
+            <tbody>
+              <tr><td><code>POST /api/orders</code></td><td><code>201</code> — ответ пришёл сразу</td></tr>
+              <tr><td>сразу <code>GET /api/orders?status=Pending</code></td><td>может быть <code>count: 0</code> — проекция ещё не догнала (eventual consistency)</td></tr>
+              <tr><td>тот же запрос через 0.1–1 с (Send again)</td><td><code>count: 1</code>, наш заказ в списке</td></tr>
+              <tr><td><code>GET /api/orders/{id}</code></td><td><code>200</code> сразу — агрегат читается из репозитория, а не из проекции</td></tr>
+              <tr><td><code>GET /internal/diagnostics</code></td><td><code>projectionQueue.depth</code> = 0, <code>capacity</code> = 1024</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Без Postman: создайте заказ и дважды выполните
+          <code>curl -s 'http://127.0.0.1:5080/api/orders?status=Pending'</code> — второй ответ
+          должен содержать заказ.
+        </p>
+
+        <h3>Автоматически: скрипт главы</h3>
+
         <div class="code-wrap">
           <pre class="code"><code class="language-bash">./scripts/check-chapter-04.sh</code></pre>
         </div>

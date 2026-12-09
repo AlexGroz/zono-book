@@ -1,0 +1,64 @@
+### Zono API — ручная проверка глав 1–5
+### Формат: VS Code REST Client, JetBrains HTTP Client, Visual Studio .http
+### Запуск API: из корня репозитория
+###   dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080
+
+@baseUrl = http://127.0.0.1:5080
+
+### 0. Здоровье процесса (глава 1)
+GET {{baseUrl}}/health
+
+### 1. Создать заказ (глава 1)
+# @name createOrder
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": "cust-42",
+  "currency": "rub",
+  "lines": [
+    { "sku": "SKU-1", "quantity": 2, "unitPrice": 100.50 }
+  ]
+}
+
+### Скопируйте id из ответа выше (поле "id", 32 hex-символа) в переменную ниже
+@orderId = 0123456789abcdef0123456789abcdef
+
+### 2. Прочитать заказ (глава 1)
+GET {{baseUrl}}/api/orders/{{orderId}}
+
+### 3. Подтвердить заказ (глава 1)
+POST {{baseUrl}}/api/orders/{{orderId}}/confirm
+
+### 4. Отменить заказ (глава 1) — 200
+POST {{baseUrl}}/api/orders/{{orderId}}/cancel
+Content-Type: application/json
+
+{ "reason": "customer request" }
+
+### 5. Несуществующий заказ — 404
+GET {{baseUrl}}/api/orders/00000000000000000000000000000000
+
+### 6. Кривой id — 422
+GET {{baseUrl}}/api/orders/not-a-guid
+
+### 7. Пустой состав заказа — 422 (нарушен инвариант)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{ "customerId": "cust-42", "currency": "RUB", "lines": [] }
+
+### 8. Список по статусу (глава 2)
+GET {{baseUrl}}/api/orders?status=Pending&limit=20
+
+### 9. Последние N (глава 2)
+GET {{baseUrl}}/api/orders/latest?limit=5
+
+### 10. Проверка clamp: должно вернуться не больше 200 (глава 2)
+GET {{baseUrl}}/api/orders?limit=999999
+
+### 11. Экспорт CSV (глава 3) — Content-Type: text/csv
+GET {{baseUrl}}/api/orders/export?limit=10
+
+### 12. Диагностика: счётчики, очередь, аудит-буфер (глава 5)
+GET {{baseUrl}}/internal/diagnostics

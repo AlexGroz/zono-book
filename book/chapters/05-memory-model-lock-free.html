@@ -477,6 +477,54 @@ public readonly record struct MetricsSnapshot(long Indexed, long Dropped, long F
 
         <h2 id="s5-7">5.7 Проверка главы</h2>
 
+        <h3>Руками: консоль и логи</h3>
+        <p>
+          Аудит пишется на уровне Debug. Включите его переменной окружения и посмотрите на поток:
+        </p>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">Logging__LogLevel__Zono.Infrastructure=Debug \
+  dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080</code></pre>
+        </div>
+        <p>
+          Создайте 2–3 заказа — в консоли появятся строки
+          <code>audit #1: order ... -&gt; Pending v1 total ...</code>. Номера растут монотонно,
+          без пропусков: это <code>SequenceGenerator</code> на <code>Interlocked</code>.
+          Ошибкой считается отсутствие строк аудита или повторяющиеся номера.
+        </p>
+
+        <h3>Руками: отладчик</h3>
+        <ol>
+          <li>Breakpoint в <code>SpscRingBuffer.TryEnqueue</code>: в Watch <code>head</code>,
+            <code>tail</code>, <code>_buffer.Length</code>, а после вычисления — индекс слота
+            <code>(int)(head &amp; _mask)</code>. При полном буфере метод возвращает
+            <code>false</code> — вызывающий увеличивает <code>dropped</code>.</li>
+          <li>Breakpoint в <code>AuditFlushWorker.ExecuteAsync</code> на <code>_sink.Write(batch)</code>:
+            <code>batch.Count</code> ≤ 256, после записи он очищается.</li>
+          <li>Breakpoint в <code>MetricsCounter.IncrementIndexed</code>: <code>_indexed.Value</code>
+            растёт на 1 на каждый спроецированный заказ.</li>
+          <li>Окно исключений пустое; при остановке (<code>Ctrl+C</code>) воркер дочитывает буфер
+            в <code>finally</code>, а не теряет его.</li>
+        </ol>
+
+        <h3>Руками: Postman / HTTP-клиент</h3>
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Шаг</th><th>Ожидание</th></tr></thead>
+            <tbody>
+              <tr><td><code>GET /internal/diagnostics</code> на старте</td><td><code>indexed: 0</code>, <code>dropped: 0</code>, <code>auditBuffer.capacity: 4096</code></td></tr>
+              <tr><td>создать 5 заказов</td><td>все <code>201</code></td></tr>
+              <tr><td>диагностика через 0.2 с</td><td><code>indexed: 5</code>, <code>dropped: 0</code>, <code>projectionQueue.depth: 0</code></td></tr>
+              <tr><td>диагностика ещё раз</td><td><code>flushed: 5</code> — flusher выгреб буфер, <code>auditBuffer.depth: 0</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Без Postman: <code>curl -s http://127.0.0.1:5080/internal/diagnostics</code> до и после
+          создания заказов — сравните <code>indexed</code> и <code>flushed</code>.
+        </p>
+
+        <h3>Автоматически: скрипт главы</h3>
+
         <div class="code-wrap">
           <pre class="code"><code class="language-bash">./scripts/check-chapter-05.sh</code></pre>
         </div>

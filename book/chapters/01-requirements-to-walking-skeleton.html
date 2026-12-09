@@ -1276,6 +1276,68 @@ public async Task Cancellation_token_is_honored_even_by_in_memory_adapter()
           репозитория (там лежит <code>Zono.sln</code>).
         </div>
 
+        <h3>Руками: консоль и логи</h3>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash"># из корня репозитория
+dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080</code></pre>
+        </div>
+        <p>В консоли должно быть ровно это (плюс предупреждение ASP.NET Core — оно нормально):</p>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-text">info: Microsoft.Hosting.Lifetime[14]
+      Now listening on: http://127.0.0.1:5080
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.</code></pre>
+        </div>
+        <p>
+          Признак проблемы — строки с <code>fail:</code>, <code>Unhandled exception</code> или
+          стектрейс в консоли. После успешного сценария (создание, чтение, подтверждение) в логе
+          не должно быть ошибок.
+        </p>
+
+        <h3>Руками: отладчик</h3>
+        <ol>
+          <li>Поставьте breakpoint в <code>src/Zono.Application/Orders/OrderService.cs</code> на строке
+            с <code>Order.Create(...)</code>.</li>
+          <li>Отправьте <code>POST /api/orders</code> (Postman или запрос из <code>http/zono.http</code>).</li>
+          <li>В Watch проверьте: <code>command.Lines.Count</code> = 1,
+            <code>order.Total.Amount</code> = 201.00, <code>order.Status</code> = Pending,
+            <code>order.Version</code> = 1.</li>
+          <li>Нажмите F10 до <code>AddAsync</code>: в <code>_orders</code> появился один ключ.</li>
+          <li>Второй breakpoint — в <code>Order.Transition</code> (метод <code>Confirm</code>):
+            после шага <code>Status = next</code> видно Confirmed, <code>Version</code> стал 2.</li>
+          <li>Окно исключений (Debug → Windows → Exception Settings) должно оставаться пустым.
+            <em>Исключение:</em> сценарии «422» (<code>DomainException</code>) намеренно бросают
+            исключение — если включён останов на всех исключениях, отладчик на них встанет, это ожидаемо.</li>
+        </ol>
+
+        <h3>Руками: Postman / HTTP-клиент</h3>
+        <p>
+          Импортируйте <code>http/zono.postman_collection.json</code> (Import → File) и запустите
+          папку «Глава 1. Домен и API» (Run). Либо откройте <code>http/zono.http</code> в VS Code
+          (REST Client), Rider или Visual Studio и отправляйте запросы по одному.
+        </p>
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Запрос</th><th>Ожидание</th></tr></thead>
+            <tbody>
+              <tr><td><code>GET /health</code></td><td><code>200</code>, тело <code>{"status":"ok","service":"zono-api"}</code></td></tr>
+              <tr><td><code>POST /api/orders</code></td><td><code>201</code>, <code>id</code> — 32 hex, <code>total: 201.00</code>, <code>status: "Pending"</code></td></tr>
+              <tr><td><code>GET /api/orders/{id}</code></td><td><code>200</code>, тот же заказ</td></tr>
+              <tr><td><code>POST .../confirm</code></td><td><code>200</code>, <code>status: "Confirmed"</code>, <code>version: 2</code></td></tr>
+              <tr><td>повторный <code>confirm</code></td><td><code>422</code>, <code>detail</code> про статус</td></tr>
+              <tr><td><code>GET</code> несуществующего id</td><td><code>404</code></td></tr>
+              <tr><td><code>GET /api/orders/not-a-guid</code></td><td><code>422</code></td></tr>
+              <tr><td><code>POST</code> с пустым <code>lines</code></td><td><code>422</code>, <code>detail</code> содержит «at least one line»</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Эквивалент без Postman:
+          <code>curl -i -X POST http://127.0.0.1:5080/api/orders -H 'Content-Type: application/json' -d '{"customerId":"c1","currency":"RUB","lines":[{"sku":"SKU-1","quantity":2,"unitPrice":100.50}]}'</code>.
+        </p>
+
+        <h3>Автоматически: скрипт главы</h3>
+
         <div class="code-wrap">
           <pre class="code"><code class="language-bash">./scripts/check-chapter-01.sh</code></pre>
         </div>

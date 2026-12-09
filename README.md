@@ -47,6 +47,7 @@ src/
   Zono.Benchmarks      — BenchmarkDotNet
 tests/                 — Domain / Core / Application / Infrastructure
 book/                  — HTML-книга (index + 5 глав + assets)
+http/                  — Postman-коллекция и .http для ручной проверки
 scripts/               — проверки глав, HTML и ссылок
 ```
 
@@ -104,6 +105,23 @@ mkdir -p .github/workflows
 cp scripts/github/pages-workflow.yml .github/workflows/pages.yml
 git add . && git commit -m "ci: auto-deploy book" && git push
 ```
+
+## Ручная проверка (как на работе)
+
+Кроме автоскриптов, каждая глава проверяется руками — так, как это делает программист:
+
+1. **Консоль/логи:** `dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080`,
+   смотрим строки старта, воркеров, аудита; ошибки — `fail:` / `Unhandled exception`.
+2. **Отладчик:** breakpoints в конкретных методах главы, значения в Locals/Watch,
+   окно исключений должно быть пустым (кроме намеренных 422-сценариев).
+3. **Postman / HTTP-клиент:**
+   - `http/zono.postman_collection.json` — Import → Run, тесты внутри проверяют коды и тела;
+   - `http/zono.http` — VS Code REST Client / Rider / Visual Studio, запросы по одному;
+   - без клиента — те же запросы через `curl`.
+4. **Автоскрипт** `scripts/check-chapter-NN.sh` — регрессия для CI, дополняет ручную проверку.
+
+Правило зафиксировано в `BOOK_PLAN.md` («Обязательный формат проверки в каждой главе»):
+новая глава не считается готовой без всех четырёх уровней.
 
 ## Требования
 
