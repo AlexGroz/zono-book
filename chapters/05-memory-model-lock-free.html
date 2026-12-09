@@ -73,6 +73,29 @@
         </div>
       </div>
 
+      <div class="callout callout-tip">
+        <span class="callout-title">Как работать с главой</span>
+        Сначала пишете код сами по описанию разделов и запускаете проверки.
+        Готовые листинги спрятаны под спойлер «Решение · файл» — открывайте их после своей
+        попытки, чтобы сверить подход, а не копировать. Прогресс отмечается кнопкой в меню.
+      </div>
+
+      <div class="callout callout-goal">
+        <span class="callout-title">Задание главы (пишете сами)</span>
+        <ul class="mb-2">
+          <li><strong>Core:</strong> <code>PaddedLong</code>, <code>SequenceGenerator</code>,
+            <code>MetricsCounter</code>, <code>SpscRingBuffer&lt;T&gt;</code> с <code>Volatile</code>.</li>
+          <li><strong>Diagnostics:</strong> <code>AuditRecord</code>, <code>IAuditSink</code>,
+            <code>LoggingAuditSink</code>, <code>AuditFlushWorker</code> с дренажом.</li>
+          <li><strong>Интеграция:</strong> счётчики и аудит в <code>OrderProjectionWorker</code>,
+            эндпоинт <code>/internal/diagnostics</code>.</li>
+          <li><strong>Tests:</strong> SPSC на 200 000 элементов, 0 байт на enqueue, счётчики под
+            конкуренцией, переполнение буфера (<code>dropped</code>).</li>
+        </ul>
+        <p class="mb-0"><strong>Готово, если:</strong> <code>./scripts/check-chapter-05.sh</code> выдаёт PASS,
+          а диагностика показывает <code>indexed = flushed</code> и <code>dropped = 0</code>.</p>
+      </div>
+
       <div class="chapter-inline-toc callout callout-tip">
         <span class="callout-title">Содержание главы</span>
         <div id="chapter-toc"></div>
@@ -228,8 +251,11 @@ if (Volatile.Read(ref _ready) == 1)  // acquire
 
         <h2 id="s5-4">5.4 Три примитива</h2>
 
-        <div class="file-path">src/Zono.Core/Concurrency/PaddedLong.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Core/Concurrency/PaddedLong.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Core/Concurrency/PaddedLong.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">[StructLayout(LayoutKind.Explicit, Size = 128)]
 public struct PaddedLong
 {
@@ -237,9 +263,14 @@ public struct PaddedLong
     public long Value;
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Core/Concurrency/SequenceGenerator.cs</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Core/Concurrency/SequenceGenerator.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Core/Concurrency/SequenceGenerator.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public sealed class SequenceGenerator
 {
     private long _value;
@@ -255,9 +286,14 @@ public struct PaddedLong
     public long Reset(long value) =&gt; Interlocked.Exchange(ref _value, value);
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Core/Diagnostics/MetricsCounter.cs</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Core/Diagnostics/MetricsCounter.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Core/Diagnostics/MetricsCounter.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public sealed class MetricsCounter
 {
     private PaddedLong _indexed;
@@ -287,6 +323,8 @@ public struct PaddedLong
 
 public readonly record struct MetricsSnapshot(long Indexed, long Dropped, long Flushed);</code></pre>
         </div>
+        </details>
+
 
         <h3>SPSC ring buffer</h3>
 
@@ -296,8 +334,11 @@ public readonly record struct MetricsSnapshot(long Indexed, long Dropped, long F
           записи аудита из воркера проекции в отдельный flusher.
         </p>
 
-        <div class="file-path">src/Zono.Core/Concurrency/SpscRingBuffer.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Core/Concurrency/SpscRingBuffer.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Core/Concurrency/SpscRingBuffer.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public sealed class SpscRingBuffer&lt;T&gt;
     where T : struct
 {
@@ -370,6 +411,8 @@ public readonly record struct MetricsSnapshot(long Indexed, long Dropped, long F
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <div class="callout callout-warn">
           <span class="callout-title">Почему размер — степень двойки</span>
@@ -380,8 +423,11 @@ public readonly record struct MetricsSnapshot(long Indexed, long Dropped, long F
 
         <h2 id="s5-5">5.5 Интеграция: метрики и аудит-пайплайн</h2>
 
-        <div class="file-path">src/Zono.Infrastructure/Workers/OrderProjectionWorker.cs (фрагмент)</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Infrastructure/Workers/OrderProjectionWorker.cs (фрагмент)</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Infrastructure/Workers/OrderProjectionWorker.cs (фрагмент)</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">await foreach (var snapshot in _queue.ReadAllAsync(stoppingToken).ConfigureAwait(false))
 {
     _readModel.Upsert(snapshot);
@@ -402,6 +448,8 @@ public readonly record struct MetricsSnapshot(long Indexed, long Dropped, long F
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <p>
           Второй воркер — единственный consumer буфера: выгребает пачки и отдаёт в sink.
@@ -409,8 +457,11 @@ public readonly record struct MetricsSnapshot(long Indexed, long Dropped, long F
           напрямую — они читают только счётчики.
         </p>
 
-        <div class="file-path">src/Zono.Infrastructure/Workers/AuditFlushWorker.cs (фрагмент)</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Infrastructure/Workers/AuditFlushWorker.cs (фрагмент)</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Infrastructure/Workers/AuditFlushWorker.cs (фрагмент)</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">while (!stoppingToken.IsCancellationRequested)
 {
     while (batch.Count &lt; BatchSize &amp;&amp; _buffer.TryDequeue(out var record))
@@ -429,6 +480,8 @@ public readonly record struct MetricsSnapshot(long Indexed, long Dropped, long F
     batch.Clear();
 }</code></pre>
         </div>
+        </details>
+
 
         <p>
           В <code>finally</code> воркер дочитывает остаток буфера — graceful shutdown не теряет

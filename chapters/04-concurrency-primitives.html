@@ -72,6 +72,28 @@
         </div>
       </div>
 
+      <div class="callout callout-tip">
+        <span class="callout-title">Как работать с главой</span>
+        Сначала пишете код сами по описанию разделов и запускаете проверки.
+        Готовые листинги спрятаны под спойлер «Решение · файл» — открывайте их после своей
+        попытки, чтобы сверить подход, а не копировать. Прогресс отмечается кнопкой в меню.
+      </div>
+
+      <div class="callout callout-goal">
+        <span class="callout-title">Задание главы (пишете сами)</span>
+        <ul class="mb-2">
+          <li><strong>Core:</strong> <code>OrderSnapshot</code>, <code>OrderIndexState</code> на
+            <code>ImmutableDictionary</code> и <code>OrderIndex</code> с CAS-публикацией снимков.</li>
+          <li><strong>Application:</strong> порт <code>IOrderProjectionQueue</code>, запись снимков из
+            <code>OrderService</code> вместо прямой записи в проекцию.</li>
+          <li><strong>Infrastructure:</strong> очередь на <code>Channel</code> (bounded, <code>Wait</code>),
+            <code>OrderProjectionWorker</code>, read model без <code>lock</code>.</li>
+          <li><strong>Tests:</strong> стресс читателей/писателей, backpressure, отмена, дренаж воркера.</li>
+        </ul>
+        <p class="mb-0"><strong>Готово, если:</strong> <code>./scripts/check-chapter-04.sh</code> выдаёт PASS,
+          а в read model не осталось ни одного <code>lock</code>.</p>
+      </div>
+
       <div class="chapter-inline-toc callout callout-tip">
         <span class="callout-title">Содержание главы</span>
         <div id="chapter-toc"></div>
@@ -218,8 +240,11 @@
           на то, что видят читатели.
         </p>
 
-        <div class="file-path">src/Zono.Core/Indexing/OrderSnapshot.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Core/Indexing/OrderSnapshot.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Core/Indexing/OrderSnapshot.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public readonly record struct OrderSnapshot(
     OrderId Id,
     string CustomerId,
@@ -243,9 +268,14 @@
         order.Lines.Count);
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Core/Indexing/OrderIndexState.cs (сокращённо)</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Core/Indexing/OrderIndexState.cs (сокращённо)</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Core/Indexing/OrderIndexState.cs (сокращённо)</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">internal sealed class OrderIndexState
 {
     public static readonly OrderIndexState Empty = new(
@@ -282,11 +312,16 @@
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <h2 id="s4-5">4.5 Очередь проекции и воркер</h2>
 
-        <div class="file-path">src/Zono.Infrastructure/Queues/InMemoryOrderProjectionQueue.cs</div>
-        <div class="code-wrap">
+        <details class="solution">
+          <summary>Решение · src/Zono.Infrastructure/Queues/InMemoryOrderProjectionQueue.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Infrastructure/Queues/InMemoryOrderProjectionQueue.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public sealed class InMemoryOrderProjectionQueue : IOrderProjectionQueue
 {
     public const int DefaultCapacity = 1024;
@@ -321,9 +356,14 @@
     public bool Complete() =&gt; _channel.Writer.TryComplete();
 }</code></pre>
         </div>
+        </details>
 
-        <div class="file-path">src/Zono.Infrastructure/Workers/OrderProjectionWorker.cs</div>
-        <div class="code-wrap">
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Infrastructure/Workers/OrderProjectionWorker.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Infrastructure/Workers/OrderProjectionWorker.cs</div>
+          <div class="code-wrap">
           <pre class="code"><code class="language-csharp">public sealed class OrderProjectionWorker : BackgroundService
 {
     private readonly IOrderProjectionQueue _queue;
@@ -362,6 +402,8 @@
     }
 }</code></pre>
         </div>
+        </details>
+
 
         <div class="callout callout-why">
           <span class="callout-title">Что изменилось в записи</span>
