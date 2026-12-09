@@ -103,6 +103,7 @@ dotnet test
 
 python3 scripts/check-html.py    # структура HTML книги
 python3 scripts/check-links.py   # локальные ссылки и оглавление
+python3 scripts/check-git-comments.py  # у каждой git-команды есть пояснение команды/флагов/аргументов
 ```
 
 Скрипты `check-chapter-NN.sh` сами вычисляют корень репозитория, поэтому их можно
