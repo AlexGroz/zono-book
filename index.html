@@ -192,8 +192,19 @@
         до этого всё работает в памяти.
       </p>
 
+      <div class="callout callout-warn">
+        <span class="callout-title">Главное: команды запускаются из корня репозитория</span>
+        <code>dotnet build</code> и <code>dotnet test</code> ищут решение в текущем каталоге.
+        Если вы в <code>~</code>, MSBuild ответит <code>MSB1003: Specify a project or solution file</code> —
+        это не ошибка кода, а неверный каталог. Скрипты <code>check-chapter-NN.sh</code> можно
+        запускать откуда угодно: они сами находят корень репозитория.
+      </div>
+
       <div class="code-wrap">
-        <pre class="code"><code class="language-bash"># 1. Проверьте окружение
+        <pre class="code"><code class="language-bash"># 0. Перейдите в каталог репозитория (там лежит Zono.sln)
+cd ~/Projects/zono
+
+# 1. Проверьте окружение
 dotnet --version        # ожидается 8.0.x
 
 # 2. Соберите решение и прогоните тесты

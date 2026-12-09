@@ -1268,6 +1268,14 @@ public async Task Cancellation_token_is_honored_even_by_in_memory_adapter()
           с проверкой кодов ответа.
         </p>
 
+        <div class="callout callout-warn">
+          <span class="callout-title">Где запускать</span>
+          Скрипт можно вызывать из любого каталога — он сам определяет корень репозитория
+          (<code>ROOT</code>) и работает с абсолютными путями. А вот <code>dotnet build</code>
+          и <code>dotnet test</code>, если запускаете вручную, должны выполняться из корня
+          репозитория (там лежит <code>Zono.sln</code>).
+        </div>
+
         <div class="code-wrap">
           <pre class="code"><code class="language-bash">./scripts/check-chapter-01.sh</code></pre>
         </div>
