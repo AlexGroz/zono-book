@@ -24,8 +24,12 @@ code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 echo "== 1/4 build (warnings are errors)"
 dotnet build "$ROOT/Zono.sln" -v q --nologo -warnaserror
 
-echo "== 2/4 unit tests"
-dotnet test "$ROOT/Zono.sln" --nologo -v q
+echo "== 2/4 unit tests (chapter 1)"
+# только тесты главы 1: остальные появятся/включатся в следующих главах
+dotnet test "$ROOT/tests/Zono.Domain.Tests/Zono.Domain.Tests.csproj" --nologo -v q \
+  --filter "FullyQualifiedName~MoneyTests|FullyQualifiedName~OrderTests"
+dotnet test "$ROOT/tests/Zono.Application.Tests/Zono.Application.Tests.csproj" --nologo -v q \
+  --filter "FullyQualifiedName~OrderServiceTests"
 
 echo "== 3/4 start API on $BASE"
 dotnet "$API_DLL" --urls "$BASE" >"$API_LOG" 2>&1 &

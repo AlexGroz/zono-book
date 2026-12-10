@@ -54,7 +54,7 @@
             <span class="meta-label">Что делаем</span>
             <p class="mb-0 mt-1">Решение из 5 проектов, <code>Directory.Build.props</code>,
               агрегат <code>Order</code>, порты <code>IOrderRepository</code>/<code>IClock</code>,
-              in-memory адаптер, minimal API с ProblemDetails, 25 тестов и скрипт проверки.</p>
+              in-memory адаптер, minimal API с ProblemDetails, 27 тестов и скрипт проверки.</p>
           </div>
         </div>
         <div class="col-md-6">
@@ -73,6 +73,165 @@
               инварианты вместо анемичной модели.</p>
           </div>
         </div>
+      </div>
+
+      <h2 id="s1-route">Маршрут главы: где вы сейчас и что делать дальше</h2>
+
+      <p>
+        Глава проходится в вашем репозитории <code>~/Projects/zono_learn</code>. Двигайтесь строго по
+        шагам: проверили, где вы → выполнили команды шага → сверили результат → закоммитили → перешли
+        к следующему разделу. Держать в голове «весь проект» не нужно — только текущий шаг.
+      </p>
+
+      <h3>1. Определите свой этап</h3>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered book-table">
+          <thead><tr><th>Этап</th><th>Команда проверки</th><th>Что видите</th><th>Куда идти</th></tr></thead>
+          <tbody>
+            <tr><td>0 · Пустая папка</td><td><code>ls</code></td><td>ничего нет</td><td>шаг 1 ниже</td></tr>
+            <tr><td>1 · Есть конфиги и тесты, нет кода</td><td><code>ls</code></td><td><code>global.json</code>, <code>tests/</code>; нет <code>src/</code> и <code>Zono.sln</code></td><td><strong>вы здесь</strong> → шаг 1 ниже</td></tr>
+            <tr><td>2 · Каркас собран</td><td><code>dotnet build -warnaserror</code></td><td><code>Build succeeded. 0 Warning(s)</code></td><td>§1.6 — домен</td></tr>
+            <tr><td>3 · Домен готов</td><td><code>dotnet test tests/Zono.Domain.Tests</code></td><td><code>Passed! - Failed: 0, Passed: 19</code></td><td>§1.7 — сценарии</td></tr>
+            <tr><td>4 · Сценарии и адаптер</td><td><code>dotnet test tests/Zono.Application.Tests</code></td><td><code>Passed! - Failed: 0, Passed: 8</code></td><td>§1.9 — HTTP</td></tr>
+            <tr><td>5 · Глава сдана</td><td><code>./scripts/check-chapter-01.sh</code></td><td><code>PASS: chapter 1 is green</code></td><td>§1.11 → глава 2</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>2. Шаг 1: создать решение и проекты</h3>
+      <p>
+        В <code>~/Projects/zono_learn</code> уже есть <code>global.json</code>,
+        <code>Directory.Build.props</code>, <code>Directory.Packages.props</code>, <code>.gitignore</code>
+        и тесты главы 1 в <code>tests/</code>. Не хватает решения и пяти проектов в <code>src/</code> —
+        это и есть ваше текущее действие.
+      </p>
+
+      <div class="code-label code-label-run">Выполните сейчас · шаг 1 маршрута (проекты)</div>
+      <div class="code-wrap">
+        <pre class="code"><code class="language-bash">
+# перейти в свой репозиторий
+cd ~/Projects/zono_learn
+
+# dotnet new sln -n Zono — создать файл решения Zono.sln
+dotnet new sln -n Zono
+
+# dotnet new classlib -o &lt;каталог&gt; --no-restore — создать библиотеку классов
+#   --no-restore — не запускать restore для каждого шаблона (сделаем один раз ниже)
+#   Domain — модели и правила, Core — структуры данных, Application — сценарии,
+#   Infrastructure — адаптеры (пока пустые проекты)
+dotnet new classlib -o src/Zono.Domain --no-restore
+dotnet new classlib -o src/Zono.Core --no-restore
+dotnet new classlib -o src/Zono.Application --no-restore
+dotnet new classlib -o src/Zono.Infrastructure --no-restore
+
+# dotnet new web -o &lt;каталог&gt; --no-restore — хост ASP.NET Core minimal API
+dotnet new web -o src/Zono.Api --no-restore
+
+# dotnet new console -o &lt;каталог&gt; --no-restore — консоль (бенчмарки, главы 3–5)
+dotnet new console -o src/Zono.Benchmarks --no-restore
+
+# заготовки шаблонов не нужны: реальные классы появятся в разделах 1.6–1.9
+rm -f src/*/Class1.cs
+
+# dotnet sln add — добавить проекты в решение
+#   src/**/*.csproj — маска: все csproj в каталоге src
+dotnet sln add src/**/*.csproj
+
+# dotnet restore — восстановить пакеты один раз для всего решения
+dotnet restore
+
+# dotnet build -warnaserror — собрать решение; предупреждения считаются ошибками
+dotnet build -warnaserror
+</code></pre>
+      </div>
+
+      <p>
+        <strong>Проверка:</strong> <code>Build succeeded. 0 Warning(s) 0 Error(s)</code>. Если появились
+        ошибки, читайте их сверху вниз — первая и есть причина.
+      </p>
+
+      <div class="callout callout-tip">
+        <span class="callout-title">Почему тесты не добавляем в решение на этом шаге</span>
+        Тестовые проекты ссылаются на типы, которых ещё нет, — <code>dotnet build Zono.sln</code>
+        стал бы красным с первой минуты, и было бы непонятно, что именно сломано. Решение содержит
+        только <code>src/</code>, а тесты запускаются по пути проекта:
+        <code>dotnet test tests/Zono.Domain.Tests</code>.
+      </div>
+
+      <div class="code-label code-label-run">Выполните сейчас · шаг 1 маршрута (коммит каркаса)</div>
+      <div class="code-wrap">
+        <pre class="code"><code class="language-bash">
+# git status — что появилось в рабочем дереве
+#   (без аргументов; bin/ и obj/ не показываются — их закрывает .gitignore)
+git status
+
+# git add — подготовить решение и проекты к коммиту
+#   src — каталог проектов; Zono.sln — файл решения
+git add src Zono.sln
+
+# git commit -m — зафиксировать каркас отдельным коммитом
+#   -m (--message) — сообщение коммита строкой
+git commit -m "chore(ch01): add solution skeleton"
+
+# git log --oneline -1 — убедиться, что коммит на месте
+#   --oneline — короткий sha и заголовок
+#   -1 — только последний коммит
+git log --oneline -1
+</code></pre>
+      </div>
+
+      <h3>3. Что вы пишете в каждом разделе</h3>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered book-table">
+          <thead><tr><th>Раздел</th><th>Файлы, которые создаёте</th><th>Как проверить</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><a href="#s1-6">1.6 Домен</a></td>
+              <td><code>src/Zono.Domain/Common/DomainException.cs</code><br>
+                <code>src/Zono.Domain/Ordering/</code>: <code>OrderId.cs</code>, <code>Money.cs</code>,
+                <code>OrderStatus.cs</code>, <code>OrderLine.cs</code>, <code>Order.cs</code></td>
+              <td><code>dotnet test tests/Zono.Domain.Tests</code> → 19 зелёных</td>
+            </tr>
+            <tr>
+              <td><a href="#s1-7">1.7 Сценарии</a></td>
+              <td><code>src/Zono.Application/Abstractions/</code>: <code>IClock.cs</code>,
+                <code>IOrderRepository.cs</code><br>
+                <code>src/Zono.Application/Orders/</code>: <code>OrderContracts.cs</code>,
+                <code>OrderService.cs</code>, <code>OrderMapper.cs</code><br>
+                <code>src/Zono.Application/DependencyInjection.cs</code></td>
+              <td>проверяется на шаге 1.8</td>
+            </tr>
+            <tr>
+              <td><a href="#s1-8">1.8 Адаптер</a></td>
+              <td><code>src/Zono.Infrastructure/Time/SystemClock.cs</code><br>
+                <code>src/Zono.Infrastructure/Persistence/InMemory/InMemoryOrderRepository.cs</code><br>
+                <code>src/Zono.Infrastructure/DependencyInjection.cs</code></td>
+              <td><code>dotnet test tests/Zono.Application.Tests</code> → 8 зелёных</td>
+            </tr>
+            <tr>
+              <td><a href="#s1-9">1.9 HTTP-граница</a></td>
+              <td><code>src/Zono.Api/</code>: <code>Contracts/OrderRequests.cs</code>,
+                <code>Endpoints/OrderEndpoints.cs</code>, <code>Errors/DomainExceptionHandler.cs</code>,
+                <code>Errors/OrderNotFoundExceptionHandler.cs</code>,
+                <code>Serialization/OrderIdJsonConverter.cs</code>, <code>Program.cs</code></td>
+              <td><code>./scripts/check-chapter-01.sh</code></td>
+            </tr>
+            <tr>
+              <td><a href="#s1-10">1.10 Тесты</a></td>
+              <td>уже лежат в <code>tests/</code> — читаете их как спецификацию</td>
+              <td><code>dotnet test</code> в обоих проектах</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-warn">
+        <span class="callout-title">Тесты будущих глав вам не мешают</span>
+        В <code>tests/_future/</code> лежат тесты глав 2–5 и «дополнительные» тесты главы 3
+        (<code>ValueTypeTests.cs</code>, <code>Allocations.cs</code>,
+        <code>OrderSummaryFormattingTests.cs</code>), а также проекты <code>Zono.Core.Tests</code> и
+        <code>Zono.Infrastructure.Tests</code> — они не входят в решение. Вернётесь к ним в своих
+        главах: перенесёте файлы обратно и добавите проекты в <code>Zono.sln</code>.
       </div>
 
       <div class="callout callout-tip">
@@ -113,7 +272,9 @@
           <li><strong>Tests:</strong> инварианты и переходы, сценарии сервиса, отмена по токену.</li>
         </ul>
         <p class="mb-0"><strong>Готово, если:</strong> <code>dotnet build -warnaserror</code> без предупреждений,
-          <code>dotnet test</code> зелёный и <code>./scripts/check-chapter-01.sh</code> выдаёт PASS.</p>
+          <code>dotnet test tests/Zono.Domain.Tests</code> и
+          <code>dotnet test tests/Zono.Application.Tests</code> зелёные (19 + 8 = 27) и
+          <code>./scripts/check-chapter-01.sh</code> выдаёт PASS.</p>
       </div>
 
       <div class="chapter-inline-toc callout callout-tip">
@@ -370,8 +531,14 @@
           <code>restore</code>, иначе <code>bin/</code> и <code>obj/</code> попадут в <code>git status</code>.
         </p>
 
-        <h3>Создание решения</h3>
-              <div class="code-label code-label-run">Выполните сейчас · шаг 1.5 «Инструменты» (git init)</div>
+        <h3>Вариант 2: создать проект с нуля (пустая папка)</h3>
+
+        <p>
+          Если вы уже выполнили шаг 1 маршрута (в папке есть конфиги, тесты и <code>src/</code>),
+          этот блок <strong>выполнять не нужно</strong> — он для тех, кто начинает с пустого каталога.
+        </p>
+
+        <div class="code-label code-label-ref">Справочник · выполнять не нужно, если проект уже создан</div>
 <div class="code-wrap">
           <pre class="code"><code class="language-bash">
 mkdir zono &amp;&amp; cd zono
@@ -430,56 +597,25 @@ dotnet build -warnaserror
 </code></pre>
         </div>
 
-        <h3>Первый коммит: каркас</h3>
+        <h3>Первый коммит и почему <code>chore</code></h3>
 
         <p>
-          Как только <code>dotnet build -warnaserror</code> зелёный, зафиксируйте каркас отдельным
-          коммитом: дальше каждая правка кода видна на его фоне, а к «пустому» состоянию можно
-          откатиться одной командой.
+          Каркас коммитится сразу после зелёной сборки — команды уже даны в шаге 1 маршрута
+          (<code>chore(ch01): add solution skeleton</code>). Тип <code>chore</code> —
+          инфраструктура без изменения поведения; <code>feat</code>/<code>test</code>/<code>docs</code> —
+          код, тесты и текст. Поэтому в истории первый коммит главы не смешивается с доменом.
         </p>
-
-        <div class="code-label code-label-run">Выполните сейчас · шаг 1.5 «Инструменты» (первый коммит)</div>
-        <div class="code-wrap">
-          <pre class="code"><code class="language-bash">
-# git status — что появилось в рабочем дереве
-#   (без аргументов; в списке не должно быть bin/ и obj/ — их закрывает .gitignore)
-git status
-
-# git add . — подготовить весь каталог к коммиту
-#   . — текущий каталог; файлы из .gitignore не добавляются
-git add .
-
-# git status — проверить, что именно уйдёт в коммит
-#   (в «Changes to be committed» только конфиги, .gitignore, .sln и csproj)
-git status
-
-# git commit -m — зафиксировать каркас
-#   -m (--message) — сообщение коммита строкой
-git commit -m "chore(ch01): bootstrap solution and build configuration"
-
-# git log --oneline -1 — убедиться, что коммит на месте
-#   --oneline — короткий sha и заголовок
-#   -1 — только последний коммит
-git log --oneline -1
-</code></pre>
-        </div>
-
-        <div class="callout callout-tip">
-          <span class="callout-title">Почему <code>chore</code>, а не <code>feat</code></span>
-          Conventional Commits: <code>chore</code> — инфраструктура без изменения поведения,
-          <code>feat</code>/<code>test</code>/<code>docs</code> — код, тесты и текст. Первый коммит
-          главы — всегда каркас, поэтому в истории он не смешивается с доменом.
-        </div>
 
         <h3>Если пишете с нуля: откуда взять тесты</h3>
 
         <p>
-          Тесты — часть задания, но начинать с чистого листа не обязательно: набор тестов из
-          репозитория книги можно скопировать в свой проект. Это спецификация главы, а не подсказка
-          с реализацией: тесты не содержат кода ваших классов.
+          Тесты — спецификация главы (кода ваших классов в них нет). Их можно скопировать из
+          репозитория книги, но <strong>только тесты текущей главы</strong>: тесты глав 2–5 не
+          компилируются, пока нет их кода, и превращают сборку в кашу. Поэтому «лишние» тесты
+          убираем в <code>tests/_future/</code> и возвращаем по мере прохождения глав.
         </p>
 
-        <div class="code-label code-label-run">Выполните сейчас · шаг 1.5 «Если пишете с нуля» (тесты из репозитория)</div>
+        <div class="code-label code-label-ref">Справочник · разовая подготовка (в zono_learn уже сделана)</div>
         <div class="code-wrap">
           <pre class="code"><code class="language-bash">
 # git clone — скачать репозиторий в указанный каталог
@@ -493,12 +629,17 @@ git clone --depth 1 --branch main https://github.com/AlexGroz/zono-book.git /tmp
 #   (если rsync нет: cp -r /tmp/zono-book/tests ./tests &amp;&amp; rm -rf tests/*/bin tests/*/obj)
 rsync -a --exclude bin --exclude obj /tmp/zono-book/tests/ ./tests/
 
-# dotnet sln add — добавить тестовые проекты в решение
-#   tests/**/*.csproj — маска: все csproj в каталоге tests
-dotnet sln add tests/**/*.csproj
+# mv — убрать тесты будущих глав в tests/_future (вернём их в главах 2–5)
+#   mkdir -p — создать каталог, если его ещё нет
+mkdir -p tests/_future/Zono.Domain.Tests/Ordering
+mv tests/Zono.Domain.Tests/Ordering/ValueTypeTests.cs tests/_future/Zono.Domain.Tests/Ordering/
+mv tests/Zono.Domain.Tests/Allocations.cs tests/_future/Zono.Domain.Tests/
+mv tests/Zono.Application.Tests/Orders/Formatting tests/_future/Zono.Application.Tests/Orders/
+mv tests/Zono.Core.Tests tests/Zono.Infrastructure.Tests tests/_future/
 
-# dotnet test — прогнать тесты
-dotnet test
+# dotnet test — прогнать тесты главы (по путям проектов, их 19 и 8)
+dotnet test tests/Zono.Domain.Tests
+dotnet test tests/Zono.Application.Tests
 </code></pre>
         </div>
 
@@ -518,8 +659,8 @@ dotnet test
         </div>
 
         <p>
-          Скопированные тесты коммитьте сразу. Они пока красные (<code>CS0234</code>/<code>CS0246</code>) —
-          это нормально: коммит фиксирует спецификацию, которую вы будете закрывать кодом.
+          Тесты коммитьте сразу: они пока красные, и это нормально — коммит фиксирует спецификацию,
+          которую вы закроете кодом.
         </p>
 
         <div class="code-label code-label-run">Выполните сейчас · шаг 1.5 (коммит импортированных тестов)</div>
@@ -535,7 +676,7 @@ git status
 
 # git commit -m — зафиксировать импорт тестов
 #   -m (--message) — сообщение коммита строкой
-git commit -m "test(ch01): import chapter test projects"
+git commit -m "test(ch01): import chapter 1 tests"
 
 # git log --oneline -3 — каркас и тесты должны быть разными коммитами
 #   --oneline — короткий sha и заголовок
@@ -1685,7 +1826,7 @@ public async Task Cancellation_token_is_honored_even_by_in_memory_adapter()
             <thead><tr><th>Проект</th><th>Тестов</th><th>Что покрыто</th></tr></thead>
             <tbody>
               <tr><td><code>Zono.Domain.Tests</code></td><td>19</td><td>деньги, валюта, инварианты, все переходы, отмена</td></tr>
-              <tr><td><code>Zono.Application.Tests</code></td><td>6</td><td>создание/чтение/подтверждение/отмена, 404, отмена по токену</td></tr>
+              <tr><td><code>Zono.Application.Tests</code></td><td>8</td><td>создание/чтение/подтверждение/отмена, 404, отмена по токену</td></tr>
             </tbody>
           </table>
         </div>
@@ -1799,9 +1940,9 @@ dotnet run --project src/Zono.Api --urls http://127.0.0.1:5080</code></pre>
 Build succeeded.
     0 Warning(s)
     0 Error(s)
-== 2/4 unit tests
+== 2/4 unit tests (chapter 1)
 Passed!  - Failed: 0, Passed: 19, ... - Zono.Domain.Tests.dll (net8.0)
-Passed!  - Failed: 0, Passed: 6,  ... - Zono.Application.Tests.dll (net8.0)
+Passed!  - Failed: 0, Passed: 8,  ... - Zono.Application.Tests.dll (net8.0)
 == 3/4 start API on http://127.0.0.1:5199
 == 4/4 HTTP scenario
 PASS: chapter 1 is green (build, tests, HTTP contract)</code></pre>
@@ -1827,14 +1968,15 @@ PASS: chapter 1 is green (build, tests, HTTP contract)</code></pre>
         <h3>Если полная проверка недоступна</h3>
         <ul class="checklist">
           <li><code>dotnet build -warnaserror</code> зелёный, предупреждений нет.</li>
-          <li><code>dotnet test</code> зелёный; в отчёте 25 тестов.</li>
+          <li><code>dotnet test tests/Zono.Domain.Tests</code> — 19 зелёных;
+            <code>dotnet test tests/Zono.Application.Tests</code> — 8 зелёных (итого 27).</li>
           <li><code>GET /health</code> возвращает <code>{"status":"ok","service":"zono-api"}</code>.</li>
           <li>Создание заказа с пустым списком позиций даёт <code>422</code> с текстом про «at least one line».</li>
           <li>Отмена уже отгруженного заказа даёт <code>422</code> с текстом про «after shipping».</li>
           <li>В ответе нет обёртки <code>{"value": ...}</code> вокруг id.</li>
           <li><code>.gitignore</code> создан до первого <code>dotnet restore</code>;
             <code>git status</code> не показывает <code>bin/</code> и <code>obj/</code>; первый коммит
-            главы — <code>chore(ch01): bootstrap solution and build configuration</code>.</li>
+            главы — <code>chore(ch01): add solution skeleton</code>.</li>
           <li>Коммит сделан по ритуалу: <code>git status</code> → <code>git diff</code> →
             <code>git diff --staged</code> → <code>git log --oneline -5</code>, затем
             <code>git show --stat HEAD</code> и <code>git log --oneline --graph</code>
@@ -1849,8 +1991,8 @@ PASS: chapter 1 is green (build, tests, HTTP contract)</code></pre>
         </p>
         <ol>
           <li><strong>Каркас собрался (раздел 1.5):</strong>
-            <code>chore(ch01): bootstrap solution and build configuration</code>; если тесты копировали
-            из репозитория — отдельным коммитом <code>test(ch01): import chapter test projects</code>.</li>
+            <code>chore(ch01): add solution skeleton</code>; если тесты копировали
+            из репозитория — отдельным коммитом <code>test(ch01): import chapter 1 tests</code>.</li>
           <li><strong>Домен готов и его тесты зелёные:</strong>
             <code>feat(ch01): add order aggregate with invariants</code>.</li>
           <li><strong>Сценарии, порты и адаптер:</strong>
