@@ -37,7 +37,11 @@ wait_for_count() {
 echo "== 1/4 build"
 dotnet build "$ROOT/Zono.sln" -v q --nologo -warnaserror
 echo "== 2/4 tests (конкурентность, backpressure, отмена, дренаж воркера)"
-dotnet test "$ROOT/Zono.sln" --nologo -v q | grep -E 'Passed!|Failed!'
+# только тесты главы 4: конкурентный индекс (2), очередь (4), воркер (3)
+dotnet test "$ROOT/tests/Zono.Core.Tests/Zono.Core.Tests.csproj" --nologo -v q \
+  --filter "FullyQualifiedName~OrderIndexConcurrencyTests"
+dotnet test "$ROOT/tests/Zono.Infrastructure.Tests/Zono.Infrastructure.Tests.csproj" --nologo -v q \
+  --filter "FullyQualifiedName~InMemoryOrderProjectionQueueTests|FullyQualifiedName~OrderProjectionWorkerTests"
 
 echo "== 3/4 start API on $BASE"
 dotnet "$API_DLL" --urls "$BASE" >"$API_LOG" 2>&1 &

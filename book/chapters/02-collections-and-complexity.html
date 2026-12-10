@@ -83,6 +83,49 @@
         с номером главы), полная реализация — в ветке <code>solution</code>.
       </div>
 
+      <div class="callout callout-tip">
+        <span class="callout-title">Маршрут главы: где вы сейчас</span>
+        <p class="mb-2">
+          Ваш проект — <code>~/Projects/zono_learn</code>. Репозиторий книги
+          (<code>~/Projects/zono</code> или клон с GitHub) нужен только для сверки: код пишете
+          в своём проекте, книгу не правите.
+        </p>
+        <ol class="mb-2">
+          <li><strong>Верните тесты главы 2</strong> из <code>tests/_future/</code> — команды ниже.</li>
+          <li><strong>Напишите код</strong> разделов 2.1–2.5; конкретные файлы — в блоке
+            «Задание главы (пишете сами)» ниже.</li>
+          <li><strong>Проверьте:</strong> <code>dotnet build -warnaserror</code> и тесты главы —
+            <strong>19 зелёных</strong>.</li>
+          <li><strong>Сдайте главу:</strong> <code>./scripts/check-chapter-02.sh</code> → PASS,
+            затем коммит по разделу «Git: что и когда коммитить».</li>
+        </ol>
+        <p class="mb-0"><strong>Следующее действие прямо сейчас</strong> — пункт 1.</p>
+      </div>
+
+      <div class="code-label code-label-run">Выполните сейчас · начало главы 2 (тесты главы)</div>
+      <div class="code-wrap">
+        <pre class="code"><code class="language-bash">
+cd ~/Projects/zono_learn
+
+# тесты индекса уже на месте: tests/Zono.Core.Tests/Indexing/
+#   (OrderIndexTests.cs и CollectionComplexityTests.cs не относятся к будущим главам)
+# вернуть тест читающей модели из tests/_future
+mkdir -p tests/Zono.Infrastructure.Tests/ReadModels
+mv tests/_future/Zono.Infrastructure.Tests/ReadModels/InMemoryOrderReadModelTests.cs tests/Zono.Infrastructure.Tests/ReadModels/
+
+# тесты главы 2: индекс (10 + 4) и читающая модель (5) = 19
+dotnet test tests/Zono.Core.Tests --filter "FullyQualifiedName~OrderIndexTests|FullyQualifiedName~CollectionComplexityTests"
+dotnet test tests/Zono.Infrastructure.Tests --filter "FullyQualifiedName~InMemoryOrderReadModelTests"
+</code></pre>
+      </div>
+
+      <div class="callout callout-warn">
+        <span class="callout-title">Если тесты не компилируются</span>
+        Значит в файле используются типы будущих глав: верните такой файл в
+        <code>tests/_future/</code> и запускайте только тесты главы 2. Остальные вернутся
+        в главах 3–5 (там указано, какие именно).
+      </div>
+
       <div class="callout callout-goal">
         <span class="callout-title">Задание главы (пишете сами)</span>
         <ul class="mb-2">

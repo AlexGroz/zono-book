@@ -24,7 +24,11 @@ json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 echo "== 1/4 build"
 dotnet build "$ROOT/Zono.sln" -v q --nologo -warnaserror
 echo "== 2/4 tests"
-dotnet test "$ROOT/Zono.sln" --nologo -v q | grep -E 'Passed!|Failed!'
+# только тесты главы 2: индекс (10+4) и читающая модель (5)
+dotnet test "$ROOT/tests/Zono.Core.Tests/Zono.Core.Tests.csproj" --nologo -v q \
+  --filter "FullyQualifiedName~OrderIndexTests|FullyQualifiedName~CollectionComplexityTests"
+dotnet test "$ROOT/tests/Zono.Infrastructure.Tests/Zono.Infrastructure.Tests.csproj" --nologo -v q \
+  --filter "FullyQualifiedName~InMemoryOrderReadModelTests"
 
 echo "== 3/4 start API on $BASE"
 dotnet "$API_DLL" --urls "$BASE" >"$API_LOG" 2>&1 &

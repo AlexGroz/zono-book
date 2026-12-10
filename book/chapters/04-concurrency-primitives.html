@@ -81,6 +81,52 @@
         с номером главы), полная реализация — в ветке <code>solution</code>.
       </div>
 
+      <div class="callout callout-tip">
+        <span class="callout-title">Маршрут главы: где вы сейчас</span>
+        <p class="mb-2">
+          Ваш проект — <code>~/Projects/zono_learn</code>, репозиторий книги
+          (<code>~/Projects/zono</code>) — только для сверки.
+        </p>
+        <ol class="mb-2">
+          <li><strong>Верните тесты главы 4</strong>: <code>OrderIndexConcurrencyTests</code>,
+            <code>InMemoryOrderProjectionQueueTests</code>, <code>OrderProjectionWorkerTests</code> —
+            команды ниже.</li>
+          <li><strong>Напишите код</strong> разделов 4.1–4.5 (copy-on-write снимок, очередь, воркер);
+            файлы — в блоке «Задание главы».</li>
+          <li><strong>Проверьте:</strong> <code>dotnet build -warnaserror</code> и тесты главы —
+            <strong>9 зелёных</strong> (2 + 4 + 3).</li>
+          <li><strong>Сдайте главу:</strong> <code>./scripts/check-chapter-04.sh</code> → PASS, коммит.</li>
+        </ol>
+        <p class="mb-0"><strong>Следующее действие прямо сейчас</strong> — пункт 1.</p>
+      </div>
+
+      <div class="code-label code-label-run">Выполните сейчас · начало главы 4 (тесты главы)</div>
+      <div class="code-wrap">
+        <pre class="code"><code class="language-bash">
+cd ~/Projects/zono_learn
+
+# mkdir -p — создать каталоги под тесты главы 4
+mkdir -p tests/Zono.Core.Tests/Indexing tests/Zono.Infrastructure.Tests/Queues tests/Zono.Infrastructure.Tests/Workers
+
+# вернуть файлы тестов этой главы из tests/_future
+mv tests/_future/Zono.Core.Tests/Indexing/OrderIndexConcurrencyTests.cs tests/Zono.Core.Tests/Indexing/
+mv tests/_future/Zono.Infrastructure.Tests/Queues/InMemoryOrderProjectionQueueTests.cs tests/Zono.Infrastructure.Tests/Queues/
+mv tests/_future/Zono.Infrastructure.Tests/Workers/OrderProjectionWorkerTests.cs tests/Zono.Infrastructure.Tests/Workers/
+
+# тесты главы 4: конкурентный индекс (2), очередь (4), воркер (3) = 9
+dotnet test tests/Zono.Core.Tests --filter "FullyQualifiedName~OrderIndexConcurrencyTests"
+dotnet test tests/Zono.Infrastructure.Tests --filter "FullyQualifiedName~InMemoryOrderProjectionQueueTests|FullyQualifiedName~OrderProjectionWorkerTests"
+</code></pre>
+      </div>
+
+      <div class="callout callout-warn">
+        <span class="callout-title">Если файл воркера не компилируется</span>
+        В тестах воркера может использоваться аудит-пайплайн из главы 5
+        (<code>AuditFlushWorker</code>, <code>IAuditSink</code>). В этом случае оставьте
+        <code>OrderProjectionWorkerTests.cs</code> в <code>tests/_future/</code> до главы 5 —
+        критерий главы 4 выполняйте по двум другим наборам (2 + 4 = 6 тестов).
+      </div>
+
       <div class="callout callout-goal">
         <span class="callout-title">Задание главы (пишете сами)</span>
         <ul class="mb-2">

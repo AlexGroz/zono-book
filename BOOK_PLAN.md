@@ -173,6 +173,30 @@ git check-ignore -v .env
 4. В начале главы 2–5 указано, какие тесты вернуть из `tests/_future/` и какие проекты добавить
    в решение.
 
+### Пути: ваш проект и репозиторий книги
+
+- Читатель работает в **`~/Projects/zono_learn`** — в книге это «ваш проект»; главы 1–5
+  выполняются в нём: `src/`, `tests/`, `Zono.sln`.
+- **`~/Projects/zono`** (или клон `github.com/AlexGroz/zono-book`) — репозиторий книги: `main` —
+  скелет, `solution` — эталон. Его **не правят**; он нужен для сверки
+  (`git -C ~/Projects/zono show solution:<путь>`) и копирования тестов/скриптов.
+- В главах пути читателя всегда записываются как `~/Projects/zono_learn`; слово `zono` без пути —
+  это имя решения (`Zono.sln`) и проектов (`Zono.*`), а не каталог.
+- Каждая глава 1–5 начинается с блока «Маршрут главы» (что вернуть, что писать, чем проверять)
+  и блока «Выполните сейчас · начало главы N (тесты главы)».
+
+### Тесты по главам (из 84 в репозитории книги)
+
+| Глава | Тестовые классы | Кол-во |
+|---|---|---|
+| 1 | `MoneyTests`, `OrderTests`, `OrderServiceTests` | 19 + 8 = 27 |
+| 2 | `OrderIndexTests`, `CollectionComplexityTests`, `InMemoryOrderReadModelTests` | 10 + 4 + 5 = 19 |
+| 3 | `ValueTypeTests`, `OrderSummaryFormattingTests`, `SpanWriterTests`, `GcAndBoxingTests` | 7 + 6 + 3 + 3 = 19 |
+| 4 | `OrderIndexConcurrencyTests`, `InMemoryOrderProjectionQueueTests`, `OrderProjectionWorkerTests` | 2 + 4 + 3 = 9 |
+| 5 | `LockFreePrimitivesTests`, `AuditFlushWorkerTests` | 8 + 2 = 10 |
+
+27 + 19 + 19 + 9 + 10 = 84 — ровно полный набор. Скрипты глав проверяют тесты только своей главы.
+
 ## Сквозной проект: Zono
 
 Маркетплейс принимает заказы, подтверждает их, проводит оплату, отгружает и доставляет.

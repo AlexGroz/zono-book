@@ -137,6 +137,15 @@ rm -f src/*/Class1.cs
 #   src/**/*.csproj — маска: все csproj в каталоге src
 dotnet sln add src/**/*.csproj
 
+# dotnet add reference — связать проекты по правилу зависимостей (глава 1.4)
+#   Application видит Domain и Core; Infrastructure — Application/Domain/Core;
+#   Api собирает всё; Benchmarks ссылается на Domain и Core
+dotnet add src/Zono.Core reference src/Zono.Domain
+dotnet add src/Zono.Application reference src/Zono.Domain src/Zono.Core
+dotnet add src/Zono.Infrastructure reference src/Zono.Domain src/Zono.Application src/Zono.Core
+dotnet add src/Zono.Api reference src/Zono.Domain src/Zono.Application src/Zono.Infrastructure
+dotnet add src/Zono.Benchmarks reference src/Zono.Domain src/Zono.Core
+
 # dotnet restore — восстановить пакеты один раз для всего решения
 dotnet restore
 
@@ -229,9 +238,12 @@ git log --oneline -1
         <span class="callout-title">Тесты будущих глав вам не мешают</span>
         В <code>tests/_future/</code> лежат тесты глав 2–5 и «дополнительные» тесты главы 3
         (<code>ValueTypeTests.cs</code>, <code>Allocations.cs</code>,
-        <code>OrderSummaryFormattingTests.cs</code>), а также проекты <code>Zono.Core.Tests</code> и
-        <code>Zono.Infrastructure.Tests</code> — они не входят в решение. Вернётесь к ним в своих
-        главах: перенесёте файлы обратно и добавите проекты в <code>Zono.sln</code>.
+        <code>OrderSummaryFormattingTests.cs</code>, а также файлы
+        <code>Zono.Core.Tests/Memory</code>, <code>Indexing/OrderIndexConcurrencyTests.cs</code>,
+        <code>Zono.Infrastructure.Tests</code>). Проекты <code>Zono.Core.Tests</code> и
+        <code>Zono.Infrastructure.Tests</code> остаются в <code>tests/</code>, но в
+        <code>Zono.sln</code> не входят. Каждая следующая глава начинается с команд
+        <code>mv</code>, которые возвращают нужные файлы.
       </div>
 
       <div class="callout callout-tip">
@@ -1276,6 +1288,45 @@ public sealed class OrderService
           Маппер <code>OrderMapper</code> — статический класс с циклом вместо LINQ: в главе 3
           мы посчитаем, во что обходится «красивый» <code>Select</code> на горячем пути.
         </p>
+
+        <details class="solution">
+          <summary>Решение · src/Zono.Application/Orders/OrderMapper.cs</summary>
+          <p class="solution-hint">Сначала напишите файл сами по описанию раздела и запустите проверку. Открывайте эталон, только когда ваш вариант не проходит или хочется сверить подход.</p>
+          <div class="file-path">src/Zono.Application/Orders/OrderMapper.cs</div>
+          <div class="code-wrap">
+          <pre class="code"><code class="language-csharp">using Zono.Domain.Ordering;
+
+namespace Zono.Application.Orders;
+
+/// &lt;summary&gt;
+/// Превращение агрегата в DTO. Один цикл вместо LINQ - чтобы не плодить
+/// промежуточные итераторы и замыкания (подробный разбор - в главе 3).
+/// &lt;/summary&gt;
+internal static class OrderMapper
+{
+    public static OrderDto ToDto(Order order)
+    {
+        var lines = new OrderLineDto[order.Lines.Count];
+        for (var i = 0; i &lt; lines.Length; i++)
+        {
+            var line = order.Lines[i];
+            lines[i] = new OrderLineDto(line.Sku, line.Quantity, line.UnitPrice.Amount, line.Total.Amount);
+        }
+
+        return new OrderDto(
+            order.Id,
+            order.CustomerId,
+            order.Status,
+            order.Currency,
+            order.Total.Amount,
+            order.CreatedAt,
+            order.UpdatedAt,
+            order.Version,
+            lines);
+    }
+}</code></pre>
+        </div>
+        </details>
 
         <details class="solution">
           <summary>Решение · src/Zono.Application/DependencyInjection.cs</summary>

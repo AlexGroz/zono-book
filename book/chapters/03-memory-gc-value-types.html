@@ -82,6 +82,46 @@
         с номером главы), полная реализация — в ветке <code>solution</code>.
       </div>
 
+      <div class="callout callout-tip">
+        <span class="callout-title">Маршрут главы: где вы сейчас</span>
+        <p class="mb-2">
+          Ваш проект — <code>~/Projects/zono_learn</code>, репозиторий книги
+          (<code>~/Projects/zono</code>) — только для сверки.
+        </p>
+        <ol class="mb-2">
+          <li><strong>Верните тесты главы 3</strong>: <code>ValueTypeTests</code>,
+            <code>Allocations</code>, <code>OrderSummaryFormattingTests</code>,
+            <code>SpanWriterTests</code>, <code>GcAndBoxingTests</code> — команды ниже.</li>
+          <li><strong>Напишите код</strong> разделов 3.1–3.5; файлы — в блоке «Задание главы».</li>
+          <li><strong>Проверьте:</strong> <code>dotnet build -warnaserror</code> и тесты главы —
+            <strong>19 зелёных</strong> (7 + 6 + 3 + 3).</li>
+          <li><strong>Сдайте главу:</strong> <code>./scripts/check-chapter-03.sh</code> → PASS, коммит.</li>
+        </ol>
+        <p class="mb-0"><strong>Следующее действие прямо сейчас</strong> — пункт 1.</p>
+      </div>
+
+      <div class="code-label code-label-run">Выполните сейчас · начало главы 3 (тесты главы)</div>
+      <div class="code-wrap">
+        <pre class="code"><code class="language-bash">
+cd ~/Projects/zono_learn
+
+# mkdir -p — создать каталоги под тесты главы 3
+mkdir -p tests/Zono.Domain.Tests/Ordering tests/Zono.Application.Tests/Orders/Formatting tests/Zono.Core.Tests/Memory
+
+# вернуть файлы тестов этой главы из tests/_future
+mv tests/_future/Zono.Domain.Tests/Ordering/ValueTypeTests.cs tests/Zono.Domain.Tests/Ordering/
+mv tests/_future/Zono.Domain.Tests/Allocations.cs tests/Zono.Domain.Tests/
+mv tests/_future/Zono.Application.Tests/Orders/Formatting/OrderSummaryFormattingTests.cs tests/Zono.Application.Tests/Orders/Formatting/
+mv tests/_future/Zono.Core.Tests/Memory/SpanWriterTests.cs tests/Zono.Core.Tests/Memory/
+mv tests/_future/Zono.Core.Tests/Memory/GcAndBoxingTests.cs tests/Zono.Core.Tests/Memory/
+
+# тесты главы 3: value types (7), CSV (6), Span (3), GC/боксинг (3) = 19
+dotnet test tests/Zono.Domain.Tests --filter "FullyQualifiedName~ValueTypeTests"
+dotnet test tests/Zono.Application.Tests --filter "FullyQualifiedName~OrderSummaryFormattingTests"
+dotnet test tests/Zono.Core.Tests --filter "FullyQualifiedName~SpanWriterTests|FullyQualifiedName~GcAndBoxingTests"
+</code></pre>
+      </div>
+
       <div class="callout callout-goal">
         <span class="callout-title">Задание главы (пишете сами)</span>
         <ul class="mb-2">

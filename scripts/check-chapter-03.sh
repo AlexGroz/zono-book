@@ -25,7 +25,13 @@ echo "== 1/4 build"
 dotnet build "$ROOT/Zono.sln" -v q --nologo -warnaserror
 
 echo "== 2/4 tests (включая тесты на 0 байт аллокаций и LOH)"
-dotnet test "$ROOT/Zono.sln" --nologo -v q | grep -E 'Passed!|Failed!'
+# только тесты главы 3: value types (7), CSV (6), Span (3), GC (3)
+dotnet test "$ROOT/tests/Zono.Domain.Tests/Zono.Domain.Tests.csproj" --nologo -v q \
+  --filter "FullyQualifiedName~ValueTypeTests"
+dotnet test "$ROOT/tests/Zono.Application.Tests/Zono.Application.Tests.csproj" --nologo -v q \
+  --filter "FullyQualifiedName~OrderSummaryFormattingTests"
+dotnet test "$ROOT/tests/Zono.Core.Tests/Zono.Core.Tests.csproj" --nologo -v q \
+  --filter "FullyQualifiedName~SpanWriterTests|FullyQualifiedName~GcAndBoxingTests"
 
 echo "== 3/4 start API on $BASE"
 dotnet "$API_DLL" --urls "$BASE" >"$API_LOG" 2>&1 &

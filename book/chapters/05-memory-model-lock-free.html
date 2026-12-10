@@ -82,6 +82,42 @@
         с номером главы), полная реализация — в ветке <code>solution</code>.
       </div>
 
+      <div class="callout callout-tip">
+        <span class="callout-title">Маршрут главы: где вы сейчас</span>
+        <p class="mb-2">
+          Ваш проект — <code>~/Projects/zono_learn</code>, репозиторий книги
+          (<code>~/Projects/zono</code>) — только для сверки.
+        </p>
+        <ol class="mb-2">
+          <li><strong>Верните тесты главы 5</strong>: <code>LockFreePrimitivesTests</code>,
+            <code>AuditFlushWorkerTests</code> — команды ниже.</li>
+          <li><strong>Напишите код</strong> разделов 5.1–5.5 (три примитива, метрики, аудит);
+            файлы — в блоке «Задание главы».</li>
+          <li><strong>Проверьте:</strong> <code>dotnet build -warnaserror</code> и тесты главы —
+            <strong>10 зелёных</strong> (8 + 2).</li>
+          <li><strong>Сдайте главу:</strong> <code>./scripts/check-chapter-05.sh</code> → PASS, коммит.</li>
+        </ol>
+        <p class="mb-0"><strong>Следующее действие прямо сейчас</strong> — пункт 1.</p>
+      </div>
+
+      <div class="code-label code-label-run">Выполните сейчас · начало главы 5 (тесты главы)</div>
+      <div class="code-wrap">
+        <pre class="code"><code class="language-bash">
+cd ~/Projects/zono_learn
+
+# mkdir -p — создать каталоги под тесты главы 5
+mkdir -p tests/Zono.Core.Tests/Concurrency tests/Zono.Infrastructure.Tests/Workers
+
+# вернуть файлы тестов этой главы из tests/_future
+mv tests/_future/Zono.Core.Tests/Concurrency/LockFreePrimitivesTests.cs tests/Zono.Core.Tests/Concurrency/
+mv tests/_future/Zono.Infrastructure.Tests/Workers/AuditFlushWorkerTests.cs tests/Zono.Infrastructure.Tests/Workers/
+
+# тесты главы 5: примитивы (8) и аудит-воркер (2) = 10
+dotnet test tests/Zono.Core.Tests --filter "FullyQualifiedName~LockFreePrimitivesTests"
+dotnet test tests/Zono.Infrastructure.Tests --filter "FullyQualifiedName~AuditFlushWorkerTests"
+</code></pre>
+      </div>
+
       <div class="callout callout-goal">
         <span class="callout-title">Задание главы (пишете сами)</span>
         <ul class="mb-2">

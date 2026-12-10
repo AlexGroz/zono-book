@@ -37,7 +37,11 @@ wait_for() {
 echo "== 1/4 build"
 dotnet build "$ROOT/Zono.sln" -v q --nologo -warnaserror
 echo "== 2/4 tests (SPSC-стресс, отсутствие аллокаций, счётчики под конкуренцией)"
-dotnet test "$ROOT/Zono.sln" --nologo -v q | grep -E 'Passed!|Failed!'
+# только тесты главы 5: примитивы (8) и аудит-воркер (2)
+dotnet test "$ROOT/tests/Zono.Core.Tests/Zono.Core.Tests.csproj" --nologo -v q \
+  --filter "FullyQualifiedName~LockFreePrimitivesTests"
+dotnet test "$ROOT/tests/Zono.Infrastructure.Tests/Zono.Infrastructure.Tests.csproj" --nologo -v q \
+  --filter "FullyQualifiedName~AuditFlushWorkerTests"
 
 echo "== 3/4 start API on $BASE"
 dotnet "$API_DLL" --urls "$BASE" >"$API_LOG" 2>&1 &
