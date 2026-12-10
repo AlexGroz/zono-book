@@ -451,21 +451,43 @@ git log --oneline -1
               (или напишите свой — сверяйтесь со спойлером «Решение · файл»).</li>
             <li>Блок с меткой «Выполните сейчас» — это <strong>команды терминала</strong>, их нужно выполнить.</li>
             <li>Копировать можно только <em>содержимое</em> блока; сам файл сначала нужно создать.</li>
-            <li><code>dotnet new</code> создаёт лишь <code>.csproj</code>, <code>.sln</code> и заготовки
-              классов/тестов. <code>global.json</code>, <code>Directory.Build.props</code>,
-              <code>Directory.Packages.props</code>, <code>.editorconfig</code> и <code>.gitignore</code>
-              он не генерирует — это ручные файлы.</li>
+            <li><code>dotnet new</code> создаёт не только проекты: у него есть шаблоны конфигов —
+              <code>globaljson</code>, <code>buildprops</code>, <code>buildtargets</code>,
+              <code>editorconfig</code>, <code>gitignore</code>. Исключение —
+              <code>Directory.Packages.props</code>: в .NET SDK 8 шаблона <code>packagesprops</code>
+              нет (проверяется командой <code>dotnet new packagesprops</code>), этот файл создают
+              вручную или копируют.</li>
             <li>Порядок важен: сначала конфигурация из этого раздела, потом <code>dotnet new</code>.
               Иначе проекты создадутся без <code>TreatWarningsAsErrors</code> и без
               централизованных версий пакетов.</li>
           </ul>
         </div>
 
+        <div class="code-label code-label-ref">Справочник · как эти файлы создаются шаблонами (в zono_learn уже готовы)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">
+# dotnet new globaljson — создать global.json
+#   --sdk-version 8.0.100 — версия SDK, которую фиксируем
+#   --roll-forward latestFeature — политика выбора: последний patch этого feature band
+dotnet new globaljson --sdk-version 8.0.100 --roll-forward latestFeature
+
+# dotnet new buildprops — создать пустой Directory.Build.props (шаблон с .NET SDK 8.0.100)
+dotnet new buildprops
+
+# Directory.Packages.props: в .NET SDK 8 шаблона нет — файл создаётся вручную (листинг ниже)
+# dotnet new packagesprops   # работает только в тех SDK, где шаблон добавлен
+
+# dotnet new editorconfig / gitignore — шаблоны конфига стиля и игнорируемых файлов
+dotnet new editorconfig
+dotnet new gitignore
+</code></pre>
+        </div>
+
         <p class="mb-2">
-          <strong><code>global.json</code> — создать вручную или шаблоном.</strong> Создайте файл в корне
-          решения, рядом с будущим <code>Zono.sln</code>, и вставьте код. Эквивалент генерирует шаблон:
-          <code>dotnet new globaljson --sdk-version 8.0.100 --roll-forward latestFeature</code>
-          (порядок полей в файле будет другим — на смысл это не влияет).
+          <strong><code>global.json</code> — шаблоном.</strong> В корне решения выполните
+          <code>dotnet new globaljson --sdk-version 8.0.100 --roll-forward latestFeature</code>.
+          Без аргументов шаблон зафиксирует установленный у вас SDK (например, <code>8.0.132</code>).
+          Листинг ниже — тот же файл, если хотите вставить его вручную.
         </p>
 
         <div class="file-path">global.json</div>
@@ -479,10 +501,13 @@ git log --oneline -1
         </div>
 
         <p class="mb-2">
-          <strong><code>Directory.Build.props</code> — только вручную.</strong> Шаблона в <code>dotnet new</code>
-          нет: создайте файл в корне рядом с <code>global.json</code> и вставьте код. MSBuild находит его
-          по имени и применяет ко всем проектам ниже по дереву — подключать в <code>.csproj</code>
-          ничего не нужно.
+          <strong><code>Directory.Build.props</code> — шаблоном <code>buildprops</code>.</strong>
+          Выполните <code>dotnet new buildprops</code> (шаблон появился в .NET SDK 8.0.100): получится
+          пустой файл с комментарием. Вставьте свойства из листинга в его
+          <code>&lt;PropertyGroup&gt;</code>. MSBuild находит файл по имени и применяет ко всем проектам
+          ниже по дереву — подключать в <code>.csproj</code> ничего не нужно. Опции шаблона
+          <code>--inherit</code> (импортировать ближайший родительский файл) и
+          <code>--use-artifacts</code> (общий каталог артефактов) в нашем случае не нужны.
         </p>
 
         <div class="file-path">Directory.Build.props</div>
@@ -502,7 +527,11 @@ git log --oneline -1
         </div>
 
         <p class="mb-2">
-          <strong><code>Directory.Packages.props</code> — тоже вручную, в корень.</strong>
+          <strong><code>Directory.Packages.props</code> — вручную или копированием.</strong>
+          В .NET SDK 8 шаблона <code>packagesprops</code> нет: <code>dotnet new packagesprops</code>
+          отвечает «No templates found». Поэтому файл создают руками или берут из шаблона компании.
+          В документации NuGet по Central Package Management команда <code>dotnet new packagesprops</code>
+          указана — она работает в тех SDK, где шаблон добавлен; если он у вас есть, используйте его.
           После этого версии пакетов живут только здесь: в <code>.csproj</code> пишем
           <code>&lt;PackageReference Include="xunit" /&gt;</code> без атрибута <code>Version</code>.
           Если оставить <code>Version</code>, restore упадёт с <code>NU1008</code> — так будет, например,
@@ -535,10 +564,11 @@ git log --oneline -1
         </p>
 
         <p>
-          <code>.editorconfig</code> тоже создаётся вручную: <code>dotnet new editorconfig</code> даёт
-          шаблон примерно на 360 строк общих правил — проще взять короткий файл с правилами,
-          перечисленными выше (готовый вариант лежит в репозитории книги). <code>.gitignore</code>
-          создаётся в блоке «Создание решения» ниже — шаблон <code>dotnet new gitignore</code> плюс
+          <code>.editorconfig</code> создаётся шаблоном: <code>dotnet new editorconfig</code>
+          (в SDK 8 — около 360 строк общих правил) или через IDE: в Visual Studio
+          <em>Add → New EditorConfig</em>, в Rider — <em>New → EditorConfig File</em>. Шаблон стоит
+          сократить до правил проекта, перечисленных выше; готовый короткий вариант лежит в репозитории
+          книги. <code>.gitignore</code> создаётся командой <code>dotnet new gitignore</code> плюс
           дописанные артефакты нашего решения; сделать это нужно <strong>до</strong> первого
           <code>restore</code>, иначе <code>bin/</code> и <code>obj/</code> попадут в <code>git status</code>.
         </p>
