@@ -86,14 +86,41 @@
           <table class="table table-sm table-bordered book-table">
             <thead><tr><th>Ветка</th><th>Что там</th><th>Что с ней делаем</th></tr></thead>
             <tbody>
-              <tr><td><code>main</code></td><td>скелет: проект собирается, реализация в заглушках</td><td>только читаем и обновляем через <code>git pull</code></td></tr>
+              <tr><td><code>main</code></td><td>скелет: проект собирается, реализация в заглушках</td><td>только читаем; обновление через <code>git pull</code> — в клоне книги, где есть <code>origin</code></td></tr>
               <tr><td><code>solution</code></td><td>эталон: полная реализация, 84 зелёных теста</td><td>сверяемся (<code>git diff</code>), берём отдельные файлы</td></tr>
               <tr><td><code>my-work</code></td><td>ваш код по главам</td><td>коммитим и пушим сюда</td></tr>
             </tbody>
           </table>
         </div>
 
-              <div class="code-label code-label-run">Выполните сейчас · настройка ветки</div>
+              <div class="callout callout-warn">
+          <span class="callout-title">Сначала проверьте, есть ли remote</span>
+          <code>git remote -v</code> печатает пусто → у репозитория нет удалённой копии. Так у вашего
+          <code>~/Projects/zono_learn</code>, пока вы не создали репозиторий на GitHub: коммиты живут
+          локально, а <code>git pull</code>/<code>git push</code> работать не могут и не нужны.
+          Ошибки «There is no tracking information» и «'origin' does not appear to be a git repository»
+          означают ровно это.
+        </div>
+
+        <div class="code-label code-label-run">Выполните сейчас · рабочая ветка в zono_learn (без remote)</div>
+        <div class="code-wrap">
+          <pre class="code"><code class="language-bash">
+# git remote -v — список удалённых репозиториев
+#   (без аргументов; пустой вывод = remote не настроен)
+git remote -v
+
+# git branch -vv — список веток, последний коммит и upstream
+#   -vv (verbose дважды) — показать и коммит, и upstream-ветку
+git branch -vv
+
+# git switch my-work — переключиться на свою рабочую ветку
+#   my-work — имя существующей ветки
+#   если её ещё нет: git switch -c my-work (-c — создать и переключиться)
+git switch my-work
+</code></pre>
+        </div>
+
+        <div class="code-label code-label-ref">Справочник · репозиторий с remote (книга, GitHub)</div>
 <div class="code-wrap">
           <pre class="code"><code class="language-bash">
 # git switch — переключение на другую ветку (современная замена git checkout)
@@ -386,6 +413,8 @@ git diff origin/my-work..HEAD --stat
               <tr><td>плохой коммит уже в истории</td><td><code>git revert &lt;sha&gt;</code> (создаёт обратный коммит)</td></tr>
               <tr><td>исправить сообщение последнего коммита</td><td><code>git commit --amend</code> (только если не пушили)</td></tr>
               <tr><td>«я всё потерял»</td><td><code>git reflog</code> → найти sha → <code>git switch -c rescue &lt;sha&gt;</code></td></tr>
+              <tr><td><code>fatal: 'origin' does not appear to be a git repository</code></td><td>remote не настроен: либо <code>git remote add origin &lt;url&gt;</code>, либо не выполняйте <code>push</code> — для локального проекта это не нужно</td></tr>
+              <tr><td><code>There is no tracking information for the current branch</code></td><td>нет upstream: после добавления remote — <code>git push -u origin &lt;ветка&gt;</code>; без remote <code>pull</code> не нужен</td></tr>
             </tbody>
           </table>
         </div>
