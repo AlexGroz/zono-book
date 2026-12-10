@@ -466,6 +466,7 @@ git log --oneline -1
         <div class="code-label code-label-ref">Справочник · как эти файлы создаются шаблонами (в zono_learn уже готовы)</div>
         <div class="code-wrap">
           <pre class="code"><code class="language-bash">
+# все команды — из корня решения (~/Projects/zono_learn), рядом с Zono.sln
 # dotnet new globaljson — создать global.json
 #   --sdk-version 8.0.100 — версия SDK, которую фиксируем
 #   --roll-forward latestFeature — политика выбора: последний patch этого feature band
@@ -481,6 +482,43 @@ dotnet new buildprops
 dotnet new editorconfig
 dotnet new gitignore
 </code></pre>
+        </div>
+
+        <p>
+          <strong>Куда положить.</strong> Все пять файлов — в <strong>корень решения</strong>
+          (<code>~/Projects/zono_learn</code>), рядом с <code>Zono.sln</code> и папкой <code>src/</code>.
+          Не в <code>src/</code>: MSBuild ищет <code>Directory.Build.props</code> и
+          <code>Directory.Packages.props</code> вверх по дереву от каждого проекта, поэтому корень
+          действует на всё решение. Шаблоны создают файл в <strong>текущем каталоге</strong> — команды
+          выполняются из корня; если файл уже существует, шаблон не перезапишет его без
+          <code>--force</code>.
+        </p>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered book-table">
+            <thead><tr><th>Файл</th><th>Как создать</th><th>Что поправить после создания</th></tr></thead>
+            <tbody>
+              <tr><td><code>global.json</code></td>
+                <td><code>dotnet new globaljson --sdk-version 8.0.100 --roll-forward latestFeature</code></td>
+                <td>ничего: файл сразу содержит нужные поля (без аргументов шаблон зафиксирует
+                  установленный SDK)</td></tr>
+              <tr><td><code>Directory.Build.props</code></td>
+                <td><code>dotnet new buildprops</code> (шаблон с .NET SDK 8.0.100)</td>
+                <td>вписать свойства из листинга ниже в пустой <code>&lt;PropertyGroup&gt;</code></td></tr>
+              <tr><td><code>Directory.Packages.props</code></td>
+                <td>шаблона в SDK 8 нет: создать файл вручную или скопировать из шаблона компании</td>
+                <td>вписать <code>ManagePackageVersionsCentrally</code> и версии пакетов (листинг ниже)</td></tr>
+              <tr><td><code>.editorconfig</code></td>
+                <td><code>dotnet new editorconfig</code>; в IDE — Visual Studio
+                  <em>Add → New EditorConfig</em>, Rider <em>New → EditorConfig File</em></td>
+                <td>сократить до правил проекта (список — ниже) или вставить готовый короткий файл</td></tr>
+              <tr><td><code>.gitignore</code></td>
+                <td><code>dotnet new gitignore</code></td>
+                <td>дописать <code>bin/</code>, <code>obj/</code>, <code>TestResults/</code>,
+                  <code>coverage*.xml</code>, <code>BenchmarkDotNet.Artifacts/</code> — до первого
+                  <code>restore</code></td></tr>
+            </tbody>
+          </table>
         </div>
 
         <p class="mb-2">
